@@ -518,10 +518,10 @@
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       container.insertBefore(renderer.domElement, container.firstChild);
 
-      const hemiLight = new THREE.HemisphereLight(0xffffff, 0x38bdf8, 0.9);
+      const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x0284c7, 0.52);
       scene.add(hemiLight);
 
-      const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+      const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.58);
       dirLight.position.set(8, 18, 10);
       dirLight.castShadow = true;
       dirLight.shadow.mapSize.width = 1024;
@@ -550,40 +550,42 @@
       c.height = 512;
       const ctx = c.getContext('2d');
 
-      ctx.fillStyle = '#f3dfa2';
+      ctx.fillStyle = '#d4ad63';
       ctx.fillRect(0, 0, 512, 512);
 
-      // Belirgin deniz kumu dalga izleri
-      for (let y = 0; y < 512; y += 22) {
-        const grad = ctx.createLinearGradient(0, y, 0, y + 22);
-        grad.addColorStop(0, 'rgba(205, 168, 98, 0.42)');
-        grad.addColorStop(0.45, 'rgba(252, 238, 198, 0.45)');
-        grad.addColorStop(1, 'rgba(205, 168, 98, 0.42)');
+      // Belirgin altın deniz kumu dalga izleri
+      for (let y = 0; y < 512; y += 26) {
+        const grad = ctx.createLinearGradient(0, y, 0, y + 26);
+        grad.addColorStop(0, 'rgba(166, 122, 52, 0.52)');
+        grad.addColorStop(0.5, 'rgba(232, 198, 130, 0.48)');
+        grad.addColorStop(1, 'rgba(166, 122, 52, 0.52)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.moveTo(0, y);
         for (let x = 0; x <= 512; x += 24) {
-          ctx.lineTo(x, y + Math.sin(x * 0.035 + y * 0.04) * 5.5);
+          ctx.lineTo(x, y + Math.sin(x * 0.035 + y * 0.04) * 6);
         }
-        ctx.lineTo(512, y + 22);
-        ctx.lineTo(0, y + 22);
+        ctx.lineTo(512, y + 26);
+        ctx.lineTo(0, y + 26);
         ctx.closePath();
         ctx.fill();
       }
 
-      // Doğal deniz kumu tanecikleri ve küçük deniz kabukları
-      for (let i = 0; i < 6500; i++) {
+      // Doğal deniz kumu tanecikleri
+      for (let i = 0; i < 8500; i++) {
         const x = Math.random() * 512;
         const y = Math.random() * 512;
-        ctx.fillStyle = Math.random() > 0.45 ? 'rgba(176, 138, 72, 0.28)' : 'rgba(255, 251, 235, 0.4)';
+        ctx.fillStyle = Math.random() > 0.45 ? 'rgba(138, 98, 38, 0.36)' : 'rgba(246, 224, 174, 0.42)';
         ctx.fillRect(x, y, 2, 2);
       }
+
+      // Küçük deniz kabukları
       for (let i = 0; i < 28; i++) {
         const sx = Math.random() * 512;
         const sy = Math.random() * 512;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 245, 245, 0.72)' : 'rgba(244, 180, 180, 0.55)';
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 244, 232, 0.8)' : 'rgba(235, 168, 152, 0.7)';
         ctx.beginPath();
-        ctx.ellipse(sx, sy, 3.5, 2.2, Math.random() * Math.PI, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy, 3.8, 2.4, Math.random() * Math.PI, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -641,7 +643,7 @@
     function buildEnvironment() {
       // Dalgalı ve dokulu doğal deniz kumu tabanı
       const sandTex = createSandTexture();
-      const bedGeo = new THREE.PlaneGeometry(38, 32, 40, 32);
+      const bedGeo = new THREE.PlaneGeometry(60, 44, 48, 36);
       bedGeo.rotateX(-Math.PI / 2);
       const bedPos = bedGeo.attributes.position;
       for (let i = 0; i < bedPos.count; i++) {
@@ -661,11 +663,11 @@
       const causticsMat = new THREE.MeshBasicMaterial({
         map: causticsTex,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.14,
         blending: THREE.AdditiveBlending,
         depthWrite: false
       });
-      const causticsMesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 30), causticsMat);
+      const causticsMesh = new THREE.Mesh(new THREE.PlaneGeometry(58, 42), causticsMat);
       causticsMesh.rotation.x = -Math.PI / 2;
       causticsMesh.position.y = -1.48;
       scene.add(causticsMesh);
@@ -684,7 +686,7 @@
 
       // Şeffaf, gerçekçi parıltılı deniz yüzeyi
       waterTex = createWaterTexture();
-      waterGeo = new THREE.PlaneGeometry(34, 28, 36, 30);
+      waterGeo = new THREE.PlaneGeometry(58, 42, 40, 32);
       waterGeo.rotateX(-Math.PI / 2);
       const posAttr = waterGeo.attributes.position;
       waterBaseY = new Float32Array(posAttr.count);
@@ -693,13 +695,13 @@
       }
       const waterMat = new THREE.MeshPhongMaterial({
         map: waterTex,
-        color: 0x7dd3fc,
-        specular: 0xffffff,
+        color: 0x06b6d4,
+        specular: 0xe0f2fe,
         emissive: 0x0284c7,
-        emissiveIntensity: 0.03,
-        shininess: 180,
+        emissiveIntensity: 0.04,
+        shininess: 160,
         transparent: true,
-        opacity: 0.13,
+        opacity: 0.18,
         depthWrite: false
       });
       waterMesh = new THREE.Mesh(waterGeo, waterMat);
