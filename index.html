@@ -117,9 +117,7 @@
       <button id="btn-action" class="pointer-events-auto rounded-full bg-gradient-to-b from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 active:scale-95 px-8 py-4 text-xl sm:text-2xl font-black text-white shadow-2xl border-4 border-white transition transform">
         🎣 OLTA AT!
       </button>
-      <div id="hint-text" class="rounded-full bg-slate-900/55 px-4 py-1 text-xs sm:text-sm font-semibold text-white backdrop-blur-sm text-center">
-        Suya tıkla, butona bas veya Boşluk (Space) tuşunu kullan!
-      </div>
+
     </div>
 
     <!-- Balık Yakalama Kutlama Kartı -->
@@ -340,6 +338,84 @@
         points: 50,
         speed: 1.35,
         desc: 'Nadir görülen, çok zarif mor renkli büyük balık!'
+      },
+      {
+        id: 'anchovy',
+        glb: 'models/fish_anchovy.glb',
+        type: 'fish',
+        name: 'Minik Hamsi',
+        emoji: '🐟',
+        color: 0x94a3b8,
+        bellyColor: 0xe2e8f0,
+        scale: 0.55,
+        points: 10,
+        speed: 2.1,
+        desc: 'Sürüden ayrılmış minicik ve çok hızlı bir hamsi!'
+      },
+      {
+        id: 'neon_tetra',
+        glb: 'models/fish_neon.glb',
+        type: 'fish',
+        name: 'Neon Tetra',
+        emoji: '🐠',
+        color: 0x06b6d4,
+        bellyColor: 0xf43f5e,
+        scale: 0.62,
+        points: 15,
+        speed: 2.0,
+        desc: 'Işıl ışıl parlayan minik bir akvaryum güzeli!'
+      },
+      {
+        id: 'butterflyfish',
+        glb: 'models/fish_butterfly.glb',
+        type: 'clownfish',
+        name: 'Kelebek Balığı',
+        emoji: '🐠',
+        color: 0xfacc15,
+        bellyColor: 0x1e293b,
+        scale: 0.80,
+        points: 22,
+        speed: 1.6,
+        desc: 'Sarı-siyah desenli zarif bir resif balığı!'
+      },
+      {
+        id: 'tuna',
+        glb: 'models/fish_tuna.glb',
+        type: 'fish',
+        name: 'Büyük Orkinos',
+        emoji: '🐟',
+        color: 0x1e3a8a,
+        bellyColor: 0xcbd5e1,
+        scale: 1.75,
+        points: 65,
+        speed: 1.85,
+        desc: 'Açık denizlerin güçlü ve iri orkinosu!'
+      },
+      {
+        id: 'shark',
+        glb: 'models/shark.glb',
+        type: 'fish',
+        name: 'Genç Köpekbalığı',
+        emoji: '🦈',
+        color: 0x64748b,
+        bellyColor: 0xe2e8f0,
+        scale: 1.95,
+        points: 80,
+        speed: 1.75,
+        desc: 'Sırt yüzgeciyle suları yaran heybetli ama dost canlısı balık!'
+      },
+      {
+        id: 'whale_shark',
+        glb: 'models/whale_shark.glb',
+        type: 'fish',
+        name: 'Dev Balina Balığı',
+        emoji: '🐋',
+        color: 0x1d4ed8,
+        bellyColor: 0xe0f2fe,
+        scale: 2.15,
+        points: 95,
+        speed: 1.35,
+        desc: 'Göletteki en dev, en nadir efsanevi deniz devi!'
       },
       {
         id: 'rainbow_king',
@@ -1264,10 +1340,13 @@
           part.mesh.scale.set(1 - jet * 0.10, 1 - jet * 0.08, 1 + jet * 0.12);
           part.mesh.rotation.z = Math.sin(t * 3) * 0.04;
         } else if (part.kind === 'octoBody') {
-          // Ahtapot: yüzme ve sürünme sırasında yumuşak nefes/nabız hareketi
-          const breathe = 1 + Math.sin(elapsed * 3.2) * 0.06;
-          part.mesh.scale.set(breathe, 1 / breathe, breathe);
-          part.mesh.rotation.x = Math.sin(t * 2.5) * 0.08;
+          // Ahtapot: kolları açıp ittiğinde gövde ileri uzar, toparlarken sıkışır
+          const cycle = elapsed * 2.2;
+          const push = Math.max(0, -Math.sin(cycle));
+          const sx = 1.04 - push * 0.14;
+          const sz = 0.94 + push * 0.18;
+          part.mesh.scale.set(sx, 1 + Math.sin(cycle) * 0.08, sz);
+          part.mesh.rotation.x = -0.1 + Math.sin(cycle) * 0.14;
         } else if (part.kind === 'jellyBody') {
           // Deniz anası: çan kasılması -> ileri itiş -> gevşeyip süzülme
           const pulse = Math.sin(elapsed * 2.4);
@@ -1288,9 +1367,12 @@
           const bx = part.baseRotX || 0;
           const bz = part.baseRotZ || 0;
           if (species.type === 'octopus') {
-            // Ahtapotun 8 kolu sırayla dalgalanarak kürek çeker
-            part.mesh.rotation.x = bx + Math.sin(t * 4.5 + part.phase) * 0.24;
-            part.mesh.rotation.z = bz + Math.cos(t * 3.8 + part.phase) * 0.22;
+            // Ahtapotun kolları esneyerek öne açılır, sonra arkaya iterek gövdeyi fırlatır
+            const cycle = elapsed * 2.2 + part.phase * 0.22;
+            const sweep = Math.sin(cycle);
+            const curl = Math.cos(cycle * 2.0);
+            part.mesh.rotation.x = bx + sweep * 0.34;
+            part.mesh.rotation.z = bz + sweep * 0.26 + curl * 0.08;
           } else if (species.type === 'squid') {
             // Kalamar kolları jet sırasında birleşir, süzülürken hafif açılır
             const jet = Math.max(0, Math.sin(elapsed * 2.2));
@@ -1348,6 +1430,41 @@
           }
         );
       });
+
+      // Blender'da çizilen olta kamışını yükle
+      loader.load(
+        'models/rod.glb',
+        (gltf) => {
+          const rodModel = gltf.scene;
+          const newSegs = [];
+          let newTip = null;
+          rodModel.traverse((child) => {
+            if (child.isMesh) {
+              child.castShadow = true;
+            }
+            const n = child.name || '';
+            if (n.startsWith('RodSeg_')) {
+              const idx = parseInt(n.replace('RodSeg_', ''), 10);
+              newSegs[idx] = child;
+            } else if (n === 'RodTip') {
+              newTip = child;
+            }
+          });
+          if (newSegs.length === 5 && newTip) {
+            while (rodGroup.children.length > 0) {
+              rodGroup.remove(rodGroup.children[0]);
+            }
+            // Blender kamışı +Y yukarı dikildiği için suya doğru eğim ver
+            rodModel.rotation.x = -Math.PI / 3;
+            rodGroup.add(rodModel);
+            rodSegments = newSegs;
+            rodTipNode = newTip;
+            rodSegments.forEach((seg) => { seg.userData.isBlenderRod = true; });
+          }
+        },
+        undefined,
+        () => {}
+      );
     }
 
     function createFishMesh(species) {
@@ -1373,7 +1490,7 @@
     }
 
     function spawnInitialFish() {
-      for (let i = 0; i < 11; i++) {
+      for (let i = 0; i < 15; i++) {
         const sp = FISH_SPECIES[Math.floor(Math.random() * FISH_SPECIES.length)];
         const fish = createFishMesh(sp);
         fish.mesh.position.copy(fish.pos);
@@ -1769,8 +1886,12 @@
     btnContinue.addEventListener('click', closeCatchAndCast);
 
     btnBucket.addEventListener('click', openBucketModal);
-    btnCloseBucket.addEventListener('click', closeBucketModal);
-    btnBucketDone.addEventListener('click', closeBucketModal);
+    bucketModal.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      closeBucketModal();
+    });
+    btnCloseBucket.addEventListener('click', (e) => { e.stopPropagation(); closeBucketModal(); });
+    btnBucketDone.addEventListener('click', (e) => { e.stopPropagation(); closeBucketModal(); });
 
     btnDifficulty.addEventListener('click', () => {
       easyMode = !easyMode;
@@ -1937,7 +2058,7 @@
 
       rodSegments.forEach((seg, idx) => {
         const weight = (idx + 1) / rodSegments.length;
-        const baseTilt = idx === 0 ? -Math.PI / 3 : 0;
+        const baseTilt = (idx === 0 && !seg.userData.isBlenderRod) ? -Math.PI / 3 : 0;
         seg.rotation.x = baseTilt + rodFlex * (0.35 + weight * 0.85);
         seg.rotation.z = rodSway * (0.25 + weight * 0.75);
       });
@@ -2077,9 +2198,9 @@
             const pulse = Math.sin(phaseTime * 2.4);
             speed *= pulse > 0.1 ? 1.75 : 0.38;
           } else if (fish.species.type === 'octopus') {
-            // Ahtapot: tabana yakın dalgalı adımlarla ilerler
-            const stride = Math.sin(phaseTime * 2.8);
-            speed *= 0.7 + Math.max(0, stride) * 0.85;
+            // Ahtapot: kollar arkaya ittiğinde güçlü ileri atılım, toplarken yavaşlama
+            const push = Math.max(0, -Math.sin(phaseTime * 2.2));
+            speed *= 0.35 + push * 2.15;
           } else {
             // Balıklar: hafif hız değişimli doğal yüzüş
             speed *= 0.85 + Math.sin(phaseTime * 2.0) * 0.2;

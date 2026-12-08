@@ -480,6 +480,92 @@ def build_jellyfish():
     export_glb(root, "jellyfish.glb")
 
 
+
+
+def build_rod():
+    clear_scene()
+    root = bpy.data.objects.new("Root", None)
+    bpy.context.collection.objects.link(root)
+
+    cork_mat = make_material("CorkMat", (0.76, 0.56, 0.34), roughness=0.75, coat=0.05)
+    grip_mat = make_material("GripMat", (0.85, 0.18, 0.18), roughness=0.4, coat=0.3)
+    metal_mat = make_material("MetalMat", (0.78, 0.82, 0.86), roughness=0.2, metallic=0.85, coat=0.7)
+    dark_metal_mat = make_material("DarkMetalMat", (0.15, 0.18, 0.22), roughness=0.28, metallic=0.75)
+    rod_mat = make_material("RodCarbonMat", (0.14, 0.28, 0.42), roughness=0.22, metallic=0.25, coat=0.8)
+    tip_mat = make_material("RodTipMat", (0.98, 0.45, 0.15), roughness=0.25, coat=0.7)
+
+    # Ergonomik mantar + kırmızı tutma sapı (Blender Y/Z: sap -Y/+Z yönünde eğik değil, dikey +Z ekseninde kurulup Three.js'te yatırılacak)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.075, depth=0.45, location=(0, 0, -0.22))
+    cork = bpy.context.active_object
+    cork.data.materials.append(cork_mat)
+    cork.parent = root
+
+    bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.082, depth=0.35, location=(0, 0, 0.16))
+    grip = bpy.context.active_object
+    grip.data.materials.append(grip_mat)
+    grip.parent = root
+
+    # Olta makarası (Spinning Reel)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=18, radius=0.11, depth=0.16, location=(0, -0.14, 0.24), rotation=(math.pi / 2, 0, 0))
+    spool = bpy.context.active_object
+    spool.data.materials.append(metal_mat)
+    spool.parent = root
+
+    bpy.ops.mesh.primitive_cube_add(size=0.12, location=(0, -0.07, 0.22))
+    arm = bpy.context.active_object
+    arm.scale = (0.4, 1.1, 0.7)
+    arm.data.materials.append(dark_metal_mat)
+    arm.parent = root
+
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.018, depth=0.18, location=(0.11, -0.08, 0.22), rotation=(0, math.pi / 2, 0))
+    crank = bpy.context.active_object
+    crank.data.materials.append(metal_mat)
+    crank.parent = root
+
+    # 5 hiyerarşik esnek kamış parçası + misina halkaları
+    parent_node = root
+    seg_count = 5
+    seg_len = 0.72
+    for i in range(seg_count):
+        pivot = bpy.data.objects.new(f"RodSeg_{i}", None)
+        bpy.context.collection.objects.link(pivot)
+        pivot.parent = parent_node
+        pivot.location = (0, 0, 0.32 if i == 0 else seg_len)
+
+        r_bot = 0.056 - i * 0.009
+        r_top = 0.056 - (i + 1) * 0.009
+        bpy.ops.mesh.primitive_cone_add(
+            vertices=16,
+            radius1=r_bot,
+            radius2=max(0.012, r_top),
+            depth=seg_len,
+            location=(0, 0, seg_len * 0.5),
+        )
+        seg_mesh = bpy.context.active_object
+        seg_mesh.data.materials.append(tip_mat if i == seg_count - 1 else rod_mat)
+        seg_mesh.parent = pivot
+
+        # Misina kılavuz halkası
+        ring_r = 0.045 - i * 0.006
+        bpy.ops.mesh.primitive_torus_add(
+            major_radius=ring_r,
+            minor_radius=0.008,
+            location=(0, -(r_top + ring_r + 0.01), seg_len * 0.92),
+            rotation=(0, math.pi / 2, 0),
+        )
+        guide = bpy.context.active_object
+        guide.data.materials.append(metal_mat)
+        guide.parent = pivot
+
+        parent_node = pivot
+
+    tip_node = bpy.data.objects.new("RodTip", None)
+    bpy.context.collection.objects.link(tip_node)
+    tip_node.parent = parent_node
+    tip_node.location = (0, 0, seg_len)
+
+    export_glb(root, "rod.glb")
+
 if __name__ == "__main__":
     build_fish("fish_gold.glb", (1.0, 0.56, 0.08), (1.0, 0.82, 0.35), length=1.12, width=0.42, height=0.52)
     build_fish("fish_clown.glb", (0.98, 0.40, 0.06), (0.98, 0.98, 0.99), length=1.08, width=0.42, height=0.52, striped=True)
@@ -494,4 +580,11 @@ if __name__ == "__main__":
     build_squid()
     build_starfish()
     build_jellyfish()
+    build_fish("fish_neon.glb", (0.04, 0.85, 0.96), (0.98, 0.25, 0.35), length=0.92, width=0.34, height=0.40)
+    build_fish("fish_anchovy.glb", (0.68, 0.78, 0.88), (0.88, 0.94, 0.98), length=0.95, width=0.28, height=0.34)
+    build_fish("fish_butterfly.glb", (0.99, 0.86, 0.14), (0.14, 0.14, 0.18), length=0.96, width=0.32, height=0.68, striped=True)
+    build_fish("fish_tuna.glb", (0.12, 0.28, 0.56), (0.85, 0.90, 0.95), length=1.38, width=0.48, height=0.58)
+    build_fish("shark.glb", (0.38, 0.46, 0.54), (0.78, 0.84, 0.88), length=1.48, width=0.46, height=0.56)
+    build_fish("whale_shark.glb", (0.10, 0.32, 0.58), (0.92, 0.96, 1.0), length=1.55, width=0.58, height=0.54)
+    build_rod()
     print("ALL_REALISTIC_MODELS_GENERATED")
