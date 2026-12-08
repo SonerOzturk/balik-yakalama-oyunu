@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Minik Balıkçı - 3B Balık Tutma Oyunu</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', 'Nunito', 'Segoe UI', system-ui, sans-serif;
+      background: #0ea5e9;
+    }
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+    @keyframes pulse-bounce {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    .animate-bite {
+      animation: pulse-bounce 0.45s ease-in-out infinite;
+    }
+    @keyframes float-up {
+      0% { opacity: 0; transform: translate(-50%, 10px) scale(0.85); }
+      20% { opacity: 1; transform: translate(-50%, 0px) scale(1.05); }
+      100% { opacity: 1; transform: translate(-50%, -6px) scale(1); }
+    }
+    .animate-pop {
+      animation: float-up 0.35s ease-out forwards;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- Üst Bilgi Paneli (HUD) -->
+    <div class="pointer-events-none absolute top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
+      <!-- Sol: Skor, Balık Sayısı ve Kova -->
+      <div class="pointer-events-auto flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <div class="flex items-center gap-2 rounded-2xl bg-white/90 px-3 py-1.5 sm:px-3.5 sm:py-2 shadow-lg backdrop-blur-sm border-2 border-sky-200">
+          <span class="text-lg sm:text-2xl">⭐</span>
+          <div>
+            <div class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-sky-600">Puan</div>
+            <div id="score-val" class="text-base sm:text-xl font-extrabold text-slate-800 leading-none">0</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 rounded-2xl bg-white/90 px-3 py-1.5 sm:px-3.5 sm:py-2 shadow-lg backdrop-blur-sm border-2 border-amber-200">
+          <span class="text-lg sm:text-2xl">🐟</span>
+          <div>
+            <div class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-600">Tutulan</div>
+            <div id="caught-val" class="text-base sm:text-xl font-extrabold text-slate-800 leading-none">0</div>
+          </div>
+        </div>
+        <button id="btn-bucket" class="flex items-center gap-1.5 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs sm:text-sm font-black text-slate-900 shadow-lg border-2 border-white transition">
+          <span class="text-lg sm:text-xl leading-none">🪣</span>
+          <span>Kova (<span id="bucket-count-badge">0</span>)</span>
+        </button>
+      </div>
+
+      <!-- Sağ: Zorluk, Albüm ve Ses -->
+      <div class="pointer-events-auto flex items-center gap-2">
+        <button id="btn-difficulty" class="rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 px-3 py-2 text-xs sm:text-sm font-bold text-white shadow-lg transition border-2 border-emerald-300" title="Zorluk Seviyesi">
+          🌟 Kolay Mod
+        </button>
+        <button id="btn-album" class="rounded-2xl bg-indigo-500 hover:bg-indigo-600 active:scale-95 px-3 py-2 text-xs sm:text-sm font-bold text-white shadow-lg transition border-2 border-indigo-300">
+          📖 Balıklarım
+        </button>
+        <button id="btn-sound" class="rounded-2xl bg-white/90 hover:bg-white active:scale-95 p-2 sm:px-3 sm:py-2 text-lg sm:text-xl shadow-lg transition border-2 border-sky-200" title="Sesi Aç/Kapat" aria-label="Sesi Aç veya Kapat">
+          🔊
+        </button>
+      </div>
+    </div>
+
+    <!-- Balık Geldiğinde Çıkan Süre Çubuğu -->
+    <div id="bite-banner" class="pointer-events-none hidden absolute top-24 sm:top-24 left-1/2 -translate-x-1/2 z-20 w-[90%] max-w-md animate-pop">
+      <div class="rounded-3xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 p-1 shadow-2xl">
+        <div class="rounded-[20px] bg-white px-4 py-3 text-center">
+          <div class="text-base sm:text-xl font-black text-rose-600 tracking-wide">
+            ⚡ BİR ŞEY YEMİ YİYOR! HEMEN ÇEK! ⚡
+          </div>
+          <div class="mt-2 h-4 w-full overflow-hidden rounded-full bg-slate-200 p-0.5">
+            <div id="bite-timer-bar" class="h-full w-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-none"></div>
+          </div>
+          <div id="bite-timer-text" class="mt-1 text-xs font-bold text-slate-600">4.5 saniye</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Durum Mesajı (Yüzen Bildirim) -->
+    <div id="status-toast" class="pointer-events-none hidden absolute top-28 left-1/2 -translate-x-1/2 z-20 rounded-2xl bg-slate-900/85 px-5 py-2.5 text-center text-sm sm:text-base font-bold text-white shadow-xl backdrop-blur-sm">
+    </div>
+
+    <!-- Alt Kontrol Alanı -->
+    <div class="pointer-events-none absolute bottom-4 sm:bottom-6 left-0 right-0 z-10 flex flex-col items-center gap-2 px-4">
+      <button id="btn-action" class="pointer-events-auto rounded-full bg-gradient-to-b from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 active:scale-95 px-8 py-4 text-xl sm:text-2xl font-black text-white shadow-2xl border-4 border-white transition transform">
+        🎣 OLTA AT!
+      </button>
+      <div id="hint-text" class="rounded-full bg-slate-900/55 px-4 py-1 text-xs sm:text-sm font-semibold text-white backdrop-blur-sm text-center">
+        Suya tıkla, butona bas veya Boşluk (Space) tuşunu kullan!
+      </div>
+    </div>
+
+    <!-- Balık Yakalama Kutlama Kartı -->
+    <div id="catch-modal" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+      <div class="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl border-4 border-amber-300 transform transition">
+        <div id="catch-emoji" class="text-6xl sm:text-7xl mb-2">🐠</div>
+        <div class="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-700 mb-1">
+          Harika Yakalama!
+        </div>
+        <h2 id="catch-name" class="text-2xl font-black text-slate-800">Palyaço Balığı</h2>
+        <p id="catch-desc" class="mt-1 text-sm text-slate-600">Turuncu ve beyaz çizgili çok sevimli bir balık!</p>
+        <div class="mt-4 flex justify-center gap-4 rounded-2xl bg-sky-50 p-3 border border-sky-100">
+          <div>
+            <div class="text-xs font-bold text-sky-600">Ağırlık</div>
+            <div id="catch-weight" class="text-lg font-black text-slate-800">350 g</div>
+          </div>
+          <div class="w-px bg-sky-200"></div>
+          <div>
+            <div class="text-xs font-bold text-amber-600">Puan</div>
+            <div id="catch-points" class="text-lg font-black text-amber-600">+20 ⭐</div>
+          </div>
+        </div>
+        <button id="btn-continue" class="mt-5 w-full rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 active:scale-95 py-3.5 text-lg font-black text-white shadow-lg transition">
+          Tekrar Olta At! 🎣
+        </button>
+      </div>
+    </div>
+
+    <!-- Balık Albümü Modalı -->
+    <div id="album-modal" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm">
+      <div class="w-full max-w-xl max-h-[85vh] flex flex-col rounded-3xl bg-white p-5 sm:p-6 shadow-2xl border-4 border-indigo-200">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+          <h2 class="text-xl sm:text-2xl font-black text-slate-800">📖 Deniz Canlıları Albümüm</h2>
+          <button id="btn-close-album" class="rounded-full bg-slate-100 hover:bg-slate-200 p-2 text-slate-600 font-bold leading-none">✕</button>
+        </div>
+        <div id="album-grid" class="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto pr-1">
+        </div>
+      </div>
+    </div>
+
+    <!-- Kova İçi 3B Yüzme Modalı -->
+    <div id="bucket-modal" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+      <div class="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl border-4 border-amber-300 flex flex-col">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+          <h2 class="text-xl sm:text-2xl font-black text-slate-800">🪣 Kovamdaki Canlılar</h2>
+          <button id="btn-close-bucket" class="rounded-full bg-slate-100 hover:bg-slate-200 p-2 text-slate-600 font-bold leading-none">✕</button>
+        </div>
+        <div id="bucket-empty-msg" class="hidden py-10 text-center text-slate-500 font-semibold">
+          <div class="text-5xl mb-2">🪣</div>
+          Kovan henüz boş! Olta atıp balık, deniz anası, kalamar, ahtapot veya deniz yıldızı yakala!
+        </div>
+        <div id="bucket-canvas-wrap" class="relative mt-3 h-64 sm:h-72 w-full overflow-hidden rounded-2xl bg-sky-100 border-2 border-sky-200">
+        </div>
+        <div id="bucket-summary" class="mt-3 flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+        </div>
+        <button id="btn-bucket-done" class="mt-4 w-full rounded-2xl bg-gradient-to-r from-sky-400 to-blue-500 hover:from-sky-500 hover:to-blue-600 active:scale-95 py-3 text-base font-black text-white shadow-lg transition">
+          Oyuna Dön 🎣
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- DENİZ CANLILARI VERİSİ ---
+    const FISH_SPECIES = [
+      {
+        id: 'goldfish',
+        type: 'fish',
+        name: 'Altın Balık',
+        emoji: '🐠',
+        color: 0xff9f1c,
+        bellyColor: 0xffd166,
+        scale: 0.95,
+        points: 15,
+        speed: 1.5,
+        desc: 'Parlak turuncu rengiyle gölette parlayan neşeli balık!'
+      },
+      {
+        id: 'clownfish',
+        type: 'clownfish',
+        name: 'Palyaço Balığı',
+        emoji: '🐠',
+        color: 0xf97316,
+        bellyColor: 0xffffff,
+        scale: 0.95,
+        points: 20,
+        speed: 1.55,
+        desc: 'Turuncu ve beyaz çizgileriyle çok sevimli bir balık!'
+      },
+      {
+        id: 'blue_tang',
+        type: 'fish',
+        name: 'Mavi Şimşek',
+        emoji: '🐟',
+        color: 0x0ea5e9,
+        bellyColor: 0xfef08a,
+        scale: 1.05,
+        points: 20,
+        speed: 1.9,
+        desc: 'Suyun içinde hızla süzülen masmavi bir dost.'
+      },
+      {
+        id: 'puffer',
+        type: 'puffer',
+        name: 'Balon Balığı',
+        emoji: '🐡',
+        color: 0xfacc15,
+        bellyColor: 0xfef9c3,
+        scale: 1.05,
+        points: 25,
+        speed: 1.25,
+        desc: 'Tombul ve dikenli, çok komik bir balon balığı!'
+      },
+      {
+        id: 'pink_snapper',
+        type: 'fish',
+        name: 'Pembe Mercan',
+        emoji: '🐟',
+        color: 0xf472b6,
+        bellyColor: 0xfbcfe8,
+        scale: 1.15,
+        points: 25,
+        speed: 1.4,
+        desc: 'Pamuk şeker gibi pembe, çok tatlı bir balık!'
+      },
+      {
+        id: 'jellyfish',
+        type: 'jellyfish',
+        name: 'Deniz Anası',
+        emoji: '🪼',
+        color: 0xf472b6,
+        bellyColor: 0xc084fc,
+        scale: 1.05,
+        points: 30,
+        speed: 1.1,
+        desc: 'Şeffaf şemsiyesi ve dalgalanan kollarıyla süzülen deniz anası!'
+      },
+      {
+        id: 'starfish',
+        type: 'starfish',
+        name: 'Deniz Yıldızı',
+        emoji: '⭐',
+        color: 0xfb7185,
+        bellyColor: 0xfde047,
+        scale: 1.05,
+        points: 30,
+        speed: 0.95,
+        desc: 'Beş kollu, güler yüzlü parlak bir deniz yıldızı!'
+      },
+      {
+        id: 'squid',
+        type: 'squid',
+        name: 'Kalamar',
+        emoji: '🦑',
+        color: 0xf43f5e,
+        bellyColor: 0xfda4af,
+        scale: 1.05,
+        points: 35,
+        speed: 1.85,
+        desc: 'Uzun kollarıyla suda roket gibi kayan sevimli kalamar!'
+      },
+      {
+        id: 'emerald_trout',
+        type: 'fish',
+        name: 'Zümrüt Alabalık',
+        emoji: '🐟',
+        color: 0x10b981,
+        bellyColor: 0xa7f3d0,
+        scale: 1.22,
+        points: 35,
+        speed: 1.7,
+        desc: 'Göletin en hızlı ve parlak yeşil yüzücüsü.'
+      },
+      {
+        id: 'swordfish',
+        type: 'swordfish',
+        name: 'Kılıç Balığı',
+        emoji: '🗡️',
+        color: 0x3b82f6,
+        bellyColor: 0xbae6fd,
+        scale: 1.2,
+        points: 40,
+        speed: 2.05,
+        desc: 'Uzun burnuyla dalgaları yaran hızlı kılıç balığı!'
+      },
+      {
+        id: 'octopus',
+        type: 'octopus',
+        name: 'Ahtapot',
+        emoji: '🐙',
+        color: 0xa855f7,
+        bellyColor: 0xe9d5ff,
+        scale: 1.1,
+        points: 45,
+        speed: 1.3,
+        desc: 'Sekiz kıvrımlı kolunu sallayarak dans eden akıllı ahtapot!'
+      },
+      {
+        id: 'royal_purple',
+        type: 'fish',
+        name: 'Mor Prenses',
+        emoji: '🐋',
+        color: 0x8b5cf6,
+        bellyColor: 0xddd6fe,
+        scale: 1.35,
+        points: 50,
+        speed: 1.35,
+        desc: 'Nadir görülen, çok zarif mor renkli büyük balık!'
+      },
+      {
+        id: 'rainbow_king',
+        type: 'fish',
+        name: 'Güneş Kralı',
+        emoji: '🦈',
+        color: 0xef4444,
+        bellyColor: 0xfde047,
+        scale: 1.5,
+        points: 60,
+        speed: 1.6,
+        desc: 'Göletin en büyük ve en değerli şampiyon balığı!'
+      }
+    ];
+
+    // --- OYUN DURUMU ---
+    const STATE = {
+      IDLE: 'IDLE',
+      CASTING: 'CASTING',
+      WAITING: 'WAITING',
+      BITING: 'BITING',
+      REELING: 'REELING',
+      CAUGHT: 'CAUGHT'
+    };
+
+    let gameState = STATE.IDLE;
+    let score = 0;
+    let caughtCount = 0;
+    let easyMode = true;
+    let soundEnabled = true;
+    let albumCounts = {};
+    let caughtBucket = [];
+
+    try {
+      const saved = localStorage.getItem('minik_balikci_save_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        score = parsed.score || 0;
+        caughtCount = parsed.caughtCount || 0;
+        albumCounts = parsed.albumCounts || {};
+        caughtBucket = Array.isArray(parsed.caughtBucket) ? parsed.caughtBucket : [];
+      }
+    } catch (e) {}
+
+    function saveProgress() {
+      try {
+        localStorage.setItem('minik_balikci_save_v2', JSON.stringify({
+          score,
+          caughtCount,
+          albumCounts,
+          caughtBucket: caughtBucket.slice(-30)
+        }));
+      } catch (e) {}
+    }
+
+    // --- SES SENTEZLEYİCİ (Web Audio API) ---
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration, type = 'sine', volume = 0.15, slideTo = null) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + duration);
+      }
+      gain.gain.setValueAtTime(volume, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    }
+
+    function playSplashSound() {
+      playTone(320, 0.22, 'sine', 0.18, 110);
+      setTimeout(() => playTone(500, 0.15, 'triangle', 0.12, 220), 60);
+    }
+
+    function playCastSound() {
+      playTone(220, 0.25, 'sine', 0.12, 560);
+    }
+
+    function playBiteSound() {
+      playTone(587.33, 0.12, 'triangle', 0.2);
+      setTimeout(() => playTone(880, 0.18, 'triangle', 0.2), 110);
+    }
+
+    function playCatchFanfare() {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, idx) => {
+        setTimeout(() => playTone(n, 0.22, 'triangle', 0.18), idx * 95);
+      });
+    }
+
+    function playEscapeSound() {
+      playTone(392, 0.18, 'sine', 0.14, 260);
+      setTimeout(() => playTone(260, 0.26, 'sine', 0.14, 160), 150);
+    }
+
+    // --- DOM ELEMANLARI ---
+    const container = document.getElementById('game-container');
+    const scoreVal = document.getElementById('score-val');
+    const caughtVal = document.getElementById('caught-val');
+    const bucketCountBadge = document.getElementById('bucket-count-badge');
+    const btnAction = document.getElementById('btn-action');
+    const btnDifficulty = document.getElementById('btn-difficulty');
+    const btnSound = document.getElementById('btn-sound');
+    const btnAlbum = document.getElementById('btn-album');
+    const btnBucket = document.getElementById('btn-bucket');
+    const biteBanner = document.getElementById('bite-banner');
+    const biteTimerBar = document.getElementById('bite-timer-bar');
+    const biteTimerText = document.getElementById('bite-timer-text');
+    const statusToast = document.getElementById('status-toast');
+    const catchModal = document.getElementById('catch-modal');
+    const btnContinue = document.getElementById('btn-continue');
+    const albumModal = document.getElementById('album-modal');
+    const btnCloseAlbum = document.getElementById('btn-close-album');
+    const albumGrid = document.getElementById('album-grid');
+    const bucketModal = document.getElementById('bucket-modal');
+    const btnCloseBucket = document.getElementById('btn-close-bucket');
+    const btnBucketDone = document.getElementById('btn-bucket-done');
+    const bucketEmptyMsg = document.getElementById('bucket-empty-msg');
+    const bucketCanvasWrap = document.getElementById('bucket-canvas-wrap');
+    const bucketSummary = document.getElementById('bucket-summary');
+
+    // --- THREE.JS SAHNE KURULUMU ---
+    let scene, camera, renderer;
+    let waterMesh, waterGeo, waterBaseY, causticsTex, waterTex;
+    let wormSegments = [];
+    let dockGroup, rodGroup, bucketGroup, rodTipPos = new THREE.Vector3();
+    let bobberGroup, fishingLine;
+    let fishList = [];
+    let ripples = [];
+    let lilyPads = [];
+    let bucketBounce = 0;
+
+    let castTargetPos = new THREE.Vector3(0, 0, 0);
+    let castProgress = 0;
+    let waitTimer = 0;
+    let waitDuration = 2.5;
+    let bitingFish = null;
+    let biteTimer = 0;
+    let biteMaxDuration = 4.5;
+    let reelProgress = 0;
+    let reelStartX = 0;
+    let reelStartZ = 0;
+    let reelStruggleDir = 1;
+    let biteDragX = 0;
+    let biteDragZ = 0;
+    let caughtFishObj = null;
+    let toastTimeout = null;
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    function initThree() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.FogExp2(0x87ceeb, 0.012);
+
+      const width = container.clientWidth || window.innerWidth;
+      const height = container.clientHeight || window.innerHeight;
+
+      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+      camera.position.set(0, 17.5, 11.5);
+      camera.lookAt(0, -0.2, 0.8);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.insertBefore(renderer.domElement, container.firstChild);
+
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0x38bdf8, 0.9);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+      dirLight.position.set(8, 18, 10);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 40;
+      const d = 14;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      buildEnvironment();
+      buildDockRodAndBucket();
+      buildBobberAndLine();
+      spawnInitialFish();
+
+      window.addEventListener('resize', onWindowResize);
+      renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
+    }
+
+    function createSandTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#ebd5a3';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Yumuşak kum dalgaları (ripples)
+      for (let y = 0; y < 512; y += 24) {
+        const grad = ctx.createLinearGradient(0, y, 0, y + 24);
+        grad.addColorStop(0, 'rgba(217, 185, 122, 0.35)');
+        grad.addColorStop(0.5, 'rgba(247, 232, 192, 0.35)');
+        grad.addColorStop(1, 'rgba(217, 185, 122, 0.35)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= 512; x += 32) {
+          ctx.lineTo(x, y + Math.sin(x * 0.03 + y * 0.05) * 6);
+        }
+        ctx.lineTo(512, y + 24);
+        ctx.lineTo(0, y + 24);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // İnce kum taneleri
+      for (let i = 0; i < 4500; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(180, 145, 85, 0.25)' : 'rgba(255, 248, 225, 0.32)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 4);
+      return tex;
+    }
+
+    function createCausticsTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 22; i++) {
+        const cx = Math.random() * 256;
+        const cy = Math.random() * 256;
+        const r = 18 + Math.random() * 28;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, r, r * 0.65, Math.random() * Math.PI, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(5, 4);
+      return tex;
+    }
+
+    function createWaterTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+      for (let i = 0; i < 36; i++) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(Math.random() * 256, Math.random() * 256, 22 + Math.random() * 32, 4 + Math.random() * 6, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 3);
+      return tex;
+    }
+
+    function buildEnvironment() {
+      // Dalgalı ve dokulu doğal deniz kumu tabanı
+      const sandTex = createSandTexture();
+      const bedGeo = new THREE.PlaneGeometry(38, 32, 40, 32);
+      bedGeo.rotateX(-Math.PI / 2);
+      const bedPos = bedGeo.attributes.position;
+      for (let i = 0; i < bedPos.count; i++) {
+        const bx = bedPos.getX(i);
+        const bz = bedPos.getZ(i);
+        bedPos.setY(i, Math.sin(bx * 0.35) * 0.08 + Math.cos(bz * 0.4) * 0.08);
+      }
+      bedGeo.computeVertexNormals();
+      const bedMat = new THREE.MeshLambertMaterial({ map: sandTex });
+      const bed = new THREE.Mesh(bedGeo, bedMat);
+      bed.position.y = -1.6;
+      bed.receiveShadow = true;
+      scene.add(bed);
+
+      // Güneş ışığı su altı yansıması (caustics)
+      causticsTex = createCausticsTexture();
+      const causticsMat = new THREE.MeshBasicMaterial({
+        map: causticsTex,
+        transparent: true,
+        opacity: 0.28,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const causticsMesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 30), causticsMat);
+      causticsMesh.rotation.x = -Math.PI / 2;
+      causticsMesh.position.y = -1.48;
+      scene.add(causticsMesh);
+
+      // Pürüzsüz deniz taşları ve deniz kabukları (huniler kaldırıldı)
+      const pebbleGeo = new THREE.SphereGeometry(0.32, 12, 10);
+      const pebbleColors = [0x94a3b8, 0x78716c, 0xcbd5e1, 0xd6d3d1];
+      for (let i = 0; i < 16; i++) {
+        const pMat = new THREE.MeshLambertMaterial({ color: pebbleColors[i % pebbleColors.length] });
+        const pebble = new THREE.Mesh(pebbleGeo, pMat);
+        pebble.position.set((Math.random() - 0.5) * 16, -1.5, (Math.random() - 0.5) * 11 - 1);
+        pebble.scale.set(0.8 + Math.random() * 0.8, 0.35 + Math.random() * 0.25, 0.7 + Math.random() * 0.7);
+        pebble.rotation.y = Math.random() * Math.PI;
+        scene.add(pebble);
+      }
+
+      // Şeffaf, gerçekçi parıltılı deniz yüzeyi
+      waterTex = createWaterTexture();
+      waterGeo = new THREE.PlaneGeometry(34, 28, 36, 30);
+      waterGeo.rotateX(-Math.PI / 2);
+      const posAttr = waterGeo.attributes.position;
+      waterBaseY = new Float32Array(posAttr.count);
+      for (let i = 0; i < posAttr.count; i++) {
+        waterBaseY[i] = posAttr.getY(i);
+      }
+      const waterMat = new THREE.MeshPhongMaterial({
+        map: waterTex,
+        color: 0x7dd3fc,
+        specular: 0xffffff,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.03,
+        shininess: 180,
+        transparent: true,
+        opacity: 0.13,
+        depthWrite: false
+      });
+      waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.y = 0;
+      scene.add(waterMesh);
+
+      const padPositions = [
+        [-6.5, -3.5], [-7.8, -2.0], [6.8, -3.2], [7.9, -1.5], [-6.8, 3.2], [6.5, 3.5]
+      ];
+      padPositions.forEach(([px, pz], idx) => {
+        const padGroup = new THREE.Group();
+        const padGeo = new THREE.CylinderGeometry(0.75, 0.75, 0.06, 16, 1, false, 0.2, Math.PI * 1.85);
+        const padMat = new THREE.MeshLambertMaterial({ color: 0x4ade80 });
+        const pad = new THREE.Mesh(padGeo, padMat);
+        pad.rotation.y = Math.random() * Math.PI * 2;
+        padGroup.add(pad);
+
+        if (idx % 2 === 0) {
+          const flowerGeo = new THREE.DodecahedronGeometry(0.22, 0);
+          const flowerMat = new THREE.MeshLambertMaterial({ color: idx === 0 ? 0xf472b6 : 0xfef08a });
+          const flower = new THREE.Mesh(flowerGeo, flowerMat);
+          flower.position.y = 0.14;
+          padGroup.add(flower);
+        }
+        padGroup.position.set(px, 0.04, pz);
+        scene.add(padGroup);
+        lilyPads.push(padGroup);
+      });
+    }
+
+    function buildDockRodAndBucket() {
+      dockGroup = new THREE.Group();
+      const woodMat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
+      const darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+
+      for (let i = 0; i < 6; i++) {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.22, 0.62), woodMat);
+        plank.position.set(0, 0.35, 6.4 + i * 0.7);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        dockGroup.add(plank);
+      }
+
+      [[-2.5, 6.6], [2.5, 6.6], [-2.5, 9.6], [2.5, 9.6]].forEach(([x, z]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 2.5, 10), darkWoodMat);
+        post.position.set(x, -0.4, z);
+        dockGroup.add(post);
+      });
+
+      // Küçük 3B Kova (İskelenin sol kenarında)
+      bucketGroup = new THREE.Group();
+      const bucketBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.52, 0.38, 0.78, 18),
+        new THREE.MeshPhongMaterial({ color: 0xf59e0b, shininess: 40 })
+      );
+      bucketBody.castShadow = true;
+      bucketGroup.add(bucketBody);
+
+      const bucketRim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.52, 0.055, 8, 20),
+        new THREE.MeshLambertMaterial({ color: 0xfef08a })
+      );
+      bucketRim.rotation.x = Math.PI / 2;
+      bucketRim.position.y = 0.38;
+      bucketGroup.add(bucketRim);
+
+      const bucketWater = new THREE.Mesh(
+        new THREE.CircleGeometry(0.47, 18),
+        new THREE.MeshPhongMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.45, shininess: 90 })
+      );
+      bucketWater.rotation.x = -Math.PI / 2;
+      bucketWater.position.y = 0.32;
+      bucketGroup.add(bucketWater);
+
+      bucketGroup.position.set(-1.95, 0.85, 6.95);
+      dockGroup.add(bucketGroup);
+
+      // Olta Kamışı
+      rodGroup = new THREE.Group();
+      rodGroup.position.set(0.8, 0.8, 6.8);
+
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.1, 0.8, 10),
+        new THREE.MeshLambertMaterial({ color: 0xef4444 })
+      );
+      handle.rotation.x = -Math.PI / 3;
+      rodGroup.add(handle);
+
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.025, 0.07, 3.6, 10),
+        new THREE.MeshLambertMaterial({ color: 0xf59e0b })
+      );
+      pole.position.set(0, 1.0, -1.65);
+      pole.rotation.x = -Math.PI / 3;
+      rodGroup.add(pole);
+
+      dockGroup.add(rodGroup);
+      scene.add(dockGroup);
+    }
+
+    function buildBobberAndLine() {
+      bobberGroup = new THREE.Group();
+      const topHalf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshPhongMaterial({ color: 0xef4444, shininess: 60 })
+      );
+      const bottomHalf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 16, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+        new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 60 })
+      );
+      const pin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.03, 0.25, 8),
+        new THREE.MeshLambertMaterial({ color: 0xfacc15 })
+      );
+      pin.position.y = 0.25;
+
+      // Şamandıra ile kanca arasında belirgin boşluk sağlayan su altı misinası
+      const dropLine = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.012, 0.95, 6),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.85 })
+      );
+      dropLine.position.y = -0.62;
+
+      const hook = new THREE.Mesh(
+        new THREE.TorusGeometry(0.08, 0.016, 6, 12, Math.PI * 1.35),
+        new THREE.MeshPhongMaterial({ color: 0xcbd5e1, shininess: 100 })
+      );
+      hook.position.set(0.05, -1.12, 0);
+      hook.rotation.z = Math.PI * 0.9;
+
+      // Pembe kıvrımlı 3B solucan
+      wormSegments = [];
+      const wormMat = new THREE.MeshPhongMaterial({ color: 0xfb7185, shininess: 60 });
+      const wormRingMat = new THREE.MeshPhongMaterial({ color: 0xf43f5e, shininess: 50 });
+      for (let i = 0; i < 6; i++) {
+        const seg = new THREE.Mesh(
+          new THREE.SphereGeometry(0.052 - i * 0.004, 10, 8),
+          i % 2 === 0 ? wormMat : wormRingMat
+        );
+        seg.position.set(0.04 + i * 0.045, -1.16 - Math.sin(i * 0.8) * 0.04, 0);
+        bobberGroup.add(seg);
+        wormSegments.push({ mesh: seg, baseIdx: i });
+      }
+
+      bobberGroup.add(topHalf, bottomHalf, pin, dropLine, hook);
+      bobberGroup.visible = false;
+      scene.add(bobberGroup);
+
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0.8, 2.2, 4.5),
+        new THREE.Vector3(0, 0, 0)
+      ]);
+      const lineMat = new THREE.LineBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.85 });
+      fishingLine = new THREE.Line(lineGeo, lineMat);
+      fishingLine.visible = false;
+      scene.add(fishingLine);
+    }
+
+    // --- GERÇEKÇİ VE DETAYLI 3B DENİZ CANLISI MODELLERİ ---
+    function createFanTailMesh(mat, size = 1) {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.lineTo(-0.42 * size, 0.28 * size);
+      shape.quadraticCurveTo(-0.24 * size, 0, -0.42 * size, -0.28 * size);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: false });
+      geo.rotateY(Math.PI / 2);
+      geo.translate(-0.02, 0, 0);
+      return new THREE.Mesh(geo, mat);
+    }
+
+    function createSideFinMesh(mat, side = 1) {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.quadraticCurveTo(0.22 * side, 0.08, 0.28 * side, -0.16);
+      shape.quadraticCurveTo(0.08 * side, -0.14, 0, -0.04);
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: false });
+      geo.rotateX(Math.PI / 2);
+      return new THREE.Mesh(geo, mat);
+    }
+
+    function buildCreatureGeometry(species) {
+      const group = new THREE.Group();
+      let animParts = [];
+      const mainMat = new THREE.MeshPhongMaterial({ color: species.color, shininess: 65 });
+      const subMat = new THREE.MeshPhongMaterial({ color: species.bellyColor, shininess: 50 });
+      const eyeWhiteGeo = new THREE.SphereGeometry(0.075, 10, 10);
+      const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const pupilGeo = new THREE.SphereGeometry(0.042, 8, 8);
+      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+      if (species.type === 'jellyfish') {
+        // Deniz Anası: Yarı saydam kubbe + iç parlak çekirdek + 8 dalgalı kol
+        const bellMat = new THREE.MeshPhongMaterial({
+          color: species.color,
+          emissive: species.color,
+          emissiveIntensity: 0.2,
+          transparent: true,
+          opacity: 0.72,
+          shininess: 100,
+          side: THREE.DoubleSide
+        });
+        const bellGeo = new THREE.SphereGeometry(0.38, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
+        const bell = new THREE.Mesh(bellGeo, bellMat);
+        bell.position.y = 0.06;
+        group.add(bell);
+
+        // İç çekirdek
+        const core = new THREE.Mesh(
+          new THREE.SphereGeometry(0.2, 12, 10),
+          new THREE.MeshPhongMaterial({ color: species.bellyColor, emissive: species.bellyColor, emissiveIntensity: 0.35 })
+        );
+        core.position.y = 0.1;
+        group.add(core);
+
+        // Kenar fırfır halkası
+        const frill = new THREE.Mesh(
+          new THREE.TorusGeometry(0.36, 0.045, 8, 24),
+          new THREE.MeshPhongMaterial({ color: species.bellyColor, transparent: true, opacity: 0.8 })
+        );
+        frill.rotation.x = Math.PI / 2;
+        frill.position.y = 0.02;
+        group.add(frill);
+
+        // 8 dalgalı tentakül (geriye doğru süzülen)
+        const tentMat = new THREE.MeshPhongMaterial({ color: species.bellyColor, transparent: true, opacity: 0.85 });
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          const armPivot = new THREE.Group();
+          armPivot.position.set(Math.cos(ang) * 0.2, 0.0, Math.sin(ang) * 0.2);
+          for (let s = 0; s < 3; s++) {
+            const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.025 - s * 0.005, 0.018 - s * 0.004, 0.22, 6), tentMat);
+            seg.rotation.x = Math.PI / 2;
+            seg.position.set(0, -s * 0.04, -0.12 - s * 0.19);
+            armPivot.add(seg);
+          }
+          group.add(armPivot);
+          animParts.push({ mesh: armPivot, kind: 'tentacle', phase: i * 0.8 });
+        }
+        animParts.push({ mesh: bell, kind: 'pulse' });
+      } else if (species.type === 'octopus') {
+        // Ahtapot: Dolgun yuvarlak kafa + kaş/yanak + 8 kıvrımlı çok segmentli kol
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), mainMat);
+        head.scale.set(1.0, 1.08, 1.12);
+        head.position.set(0, 0.14, 0.05);
+        head.castShadow = true;
+        group.add(head);
+
+        // Boyun halkası
+        const collar = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), mainMat);
+        collar.position.set(0, -0.02, 0.02);
+        group.add(collar);
+
+        // 8 kıvrımlı kol (her biri 3 segment + vantuz noktaları)
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          const armPivot = new THREE.Group();
+          armPivot.position.set(Math.cos(ang) * 0.2, -0.04, Math.sin(ang) * 0.2);
+          armPivot.rotation.y = -ang;
+
+          for (let s = 0; s < 3; s++) {
+            const rTop = 0.068 - s * 0.018;
+            const rBot = 0.05 - s * 0.016;
+            const seg = new THREE.Mesh(new THREE.CylinderGeometry(rBot, rTop, 0.24, 8), mainMat);
+            seg.rotation.z = -Math.PI / 2 + s * 0.18;
+            seg.position.set(0.14 + s * 0.21, -0.03 - s * 0.03, 0);
+            armPivot.add(seg);
+
+            // Küçük vantuz
+            const sucker = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), subMat);
+            sucker.position.set(0.14 + s * 0.21, -0.08 - s * 0.03, 0);
+            armPivot.add(sucker);
+          }
+          group.add(armPivot);
+          animParts.push({ mesh: armPivot, kind: 'tentacle', phase: i * 0.75 });
+        }
+
+        // Büyük ifadeli gözler
+        [-1, 1].forEach((side) => {
+          const ew = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
+          ew.position.set(side * 0.16, 0.18, 0.31);
+          const ep = new THREE.Mesh(pupilGeo, pupilMat);
+          ep.position.set(side * 0.18, 0.19, 0.36);
+          group.add(ew, ep);
+        });
+      } else if (species.type === 'squid') {
+        // Kalamar: Torpido gövde + üçgen yan yüzgeçler + yaka + 6 kısa kol + 2 uzun av kolu
+        const mantleGeo = new THREE.SphereGeometry(0.24, 16, 12);
+        mantleGeo.scale(0.9, 0.8, 2.1);
+        const mantle = new THREE.Mesh(mantleGeo, mainMat);
+        mantle.position.z = -0.18;
+        mantle.castShadow = true;
+        group.add(mantle);
+
+        // Üçgen yan yüzgeçler
+        const finShape = new THREE.Shape();
+        finShape.moveTo(0, 0);
+        finShape.lineTo(0.26, -0.22);
+        finShape.lineTo(0, -0.36);
+        finShape.closePath();
+        const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.03, bevelEnabled: false });
+        finGeo.rotateX(Math.PI / 2);
+
+        const finR = new THREE.Mesh(finGeo, subMat);
+        finR.position.set(0.05, 0.02, -0.35);
+        const finL = new THREE.Mesh(finGeo, subMat);
+        finL.scale.x = -1;
+        finL.position.set(-0.05, 0.02, -0.35);
+        group.add(finR, finL);
+
+        // Yaka + Kafa
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.22, 12), mainMat);
+        head.rotation.x = Math.PI / 2;
+        head.position.z = 0.25;
+        group.add(head);
+
+        // 6 kısa kol + 2 uzun tentakül
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          const isLong = i === 1 || i === 5;
+          const len = isLong ? 0.62 : 0.38;
+          const armPivot = new THREE.Group();
+          armPivot.position.set(Math.cos(ang) * 0.1, Math.sin(ang) * 0.08, 0.35);
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.012, len, 6), subMat);
+          arm.rotation.x = Math.PI / 2;
+          arm.position.z = len * 0.5;
+          armPivot.add(arm);
+          if (isLong) {
+            const club = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), mainMat);
+            club.position.z = len;
+            armPivot.add(club);
+          }
+          group.add(armPivot);
+          animParts.push({ mesh: armPivot, kind: 'tentacle', phase: i * 0.7 });
+        }
+
+        [-1, 1].forEach((side) => {
+          const ew = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
+          ew.position.set(side * 0.16, 0.06, 0.26);
+          const ep = new THREE.Mesh(pupilGeo, pupilMat);
+          ep.position.set(side * 0.19, 0.07, 0.3);
+          group.add(ew, ep);
+        });
+      } else if (species.type === 'starfish') {
+        // Deniz Yıldızı: 5 yumuşak yuvarlatılmış kol + benekler
+        const starGroup = new THREE.Group();
+        const center = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), mainMat);
+        center.scale.set(1, 0.48, 1);
+        starGroup.add(center);
+
+        for (let i = 0; i < 5; i++) {
+          const ang = (i / 5) * Math.PI * 2;
+          const armGeo = new THREE.ConeGeometry(0.14, 0.52, 12);
+          armGeo.rotateX(Math.PI / 2);
+          armGeo.scale(1, 0.55, 1);
+          const arm = new THREE.Mesh(armGeo, mainMat);
+          arm.position.set(Math.sin(ang) * 0.28, 0, Math.cos(ang) * 0.28);
+          arm.rotation.y = ang;
+          starGroup.add(arm);
+
+          // Kol üstü benekleri
+          for (let d = 1; d <= 2; d++) {
+            const dot = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), subMat);
+            dot.position.set(Math.sin(ang) * (0.14 * d), 0.07, Math.cos(ang) * (0.14 * d));
+            starGroup.add(dot);
+          }
+        }
+        [-1, 1].forEach((side) => {
+          const ew = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
+          ew.position.set(side * 0.09, 0.09, 0.06);
+          const ep = new THREE.Mesh(pupilGeo, pupilMat);
+          ep.position.set(side * 0.09, 0.14, 0.06);
+          starGroup.add(ew, ep);
+        });
+        group.add(starGroup);
+        animParts.push({ mesh: starGroup, kind: 'spin' });
+      } else {
+        // Balıklar (fish, clownfish, puffer, swordfish)
+        const bodyGeo = new THREE.SphereGeometry(0.36, 18, 14);
+        if (species.type === 'puffer') {
+          bodyGeo.scale(1.05, 0.96, 1.08);
+        } else if (species.type === 'swordfish') {
+          bodyGeo.scale(0.68, 0.65, 1.72);
+        } else {
+          bodyGeo.scale(0.82, 0.72, 1.58);
+        }
+        const body = new THREE.Mesh(bodyGeo, mainMat);
+        body.castShadow = true;
+        group.add(body);
+
+        if (species.type === 'clownfish') {
+          // 3 beyaz çizgi
+          [-0.22, 0.02, 0.24].forEach((zPos, idx) => {
+            const r = idx === 1 ? 0.305 : 0.24;
+            const stripeGeo = new THREE.CylinderGeometry(r, r, 0.09, 16);
+            stripeGeo.rotateX(Math.PI / 2);
+            stripeGeo.scale(0.86, 0.75, 1);
+            const stripe = new THREE.Mesh(stripeGeo, subMat);
+            stripe.position.z = zPos;
+            group.add(stripe);
+          });
+        }
+
+        if (species.type === 'puffer') {
+          // Dikenler
+          const spikeGeo = new THREE.ConeGeometry(0.04, 0.14, 5);
+          for (let i = 0; i < 16; i++) {
+            const phi = Math.acos(1 - 2 * (i + 0.5) / 16);
+            const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+            const sx = Math.sin(phi) * Math.cos(theta);
+            const sy = Math.cos(phi);
+            const sz = Math.sin(phi) * Math.sin(theta);
+            if (sz > 0.75) continue; // Yüzün önüne diken koyma
+            const spike = new THREE.Mesh(spikeGeo, subMat);
+            spike.position.set(sx * 0.36, sy * 0.33, sz * 0.37);
+            spike.lookAt(sx * 2, sy * 2, sz * 2);
+            spike.rotateX(Math.PI / 2);
+            group.add(spike);
+          }
+        }
+
+        if (species.type === 'swordfish') {
+          const swordGeo = new THREE.ConeGeometry(0.055, 0.72, 10);
+          swordGeo.rotateX(Math.PI / 2);
+          const sword = new THREE.Mesh(swordGeo, subMat);
+          sword.position.z = 0.84;
+          group.add(sword);
+        }
+
+        // Gerçekçi yelpaze kuyruk yüzgeci
+        const tail = createFanTailMesh(subMat, species.type === 'puffer' ? 0.75 : 1.0);
+        tail.position.z = species.type === 'puffer' ? -0.36 : -0.5;
+        group.add(tail);
+        animParts.push({ mesh: tail, kind: 'tail' });
+
+        // Yan yüzgeçler (sağ & sol)
+        const finR = createSideFinMesh(subMat, 1);
+        finR.position.set(0.24, -0.02, 0.08);
+        group.add(finR);
+        animParts.push({ mesh: finR, kind: 'finR' });
+
+        const finL = createSideFinMesh(subMat, -1);
+        finL.position.set(-0.24, -0.02, 0.08);
+        group.add(finL);
+        animParts.push({ mesh: finL, kind: 'finL' });
+
+        // Sırt yüzgeci
+        const dorsalShape = new THREE.Shape();
+        dorsalShape.moveTo(0, 0);
+        dorsalShape.quadraticCurveTo(-0.1, 0.28, -0.32, 0.14);
+        dorsalShape.lineTo(-0.26, 0);
+        const dorsalGeo = new THREE.ExtrudeGeometry(dorsalShape, { depth: 0.03, bevelEnabled: false });
+        dorsalGeo.rotateY(Math.PI / 2);
+        const dorsal = new THREE.Mesh(dorsalGeo, subMat);
+        dorsal.position.set(-0.015, 0.21, 0.08);
+        group.add(dorsal);
+
+        // Gözler
+        const eyeZ = species.type === 'puffer' ? 0.31 : 0.38;
+        const eyeX = species.type === 'swordfish' ? 0.18 : 0.21;
+        [-1, 1].forEach((side) => {
+          const ew = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
+          ew.position.set(side * eyeX, 0.08, eyeZ);
+          const ep = new THREE.Mesh(pupilGeo, pupilMat);
+          ep.position.set(side * (eyeX + 0.035), 0.09, eyeZ + 0.04);
+          group.add(ew, ep);
+        });
+      }
+
+      group.scale.setScalar(species.scale);
+      return { group, animParts };
+    }
+
+    function animateCreatureParts(animParts, species, elapsed, dt, speedMult = 1) {
+      if (!animParts) return;
+      animParts.forEach((part) => {
+        if (part.kind === 'tail') {
+          part.mesh.rotation.y = Math.sin(elapsed * 8 * speedMult) * 0.45;
+        } else if (part.kind === 'finR') {
+          part.mesh.rotation.y = Math.sin(elapsed * 9 * speedMult) * 0.35;
+        } else if (part.kind === 'finL') {
+          part.mesh.rotation.y = -Math.sin(elapsed * 9 * speedMult) * 0.35;
+        } else if (part.kind === 'tentacle') {
+          part.mesh.rotation.x = Math.sin(elapsed * 5 * speedMult + part.phase) * 0.22;
+          part.mesh.rotation.z = Math.cos(elapsed * 4 * speedMult + part.phase) * 0.18;
+        } else if (part.kind === 'pulse') {
+          const s = 1 + Math.sin(elapsed * 4) * 0.08;
+          part.mesh.scale.set(s, 1 / s, s);
+        } else if (part.kind === 'spin') {
+          part.mesh.rotation.y += dt * 1.4 * speedMult;
+        }
+      });
+    }
+
+    function createFishMesh(species) {
+      const { group, animParts } = buildCreatureGeometry(species);
+      return {
+        mesh: group,
+        animParts,
+        species,
+        pos: new THREE.Vector3(
+          (Math.random() - 0.5) * 11,
+          -0.55 - Math.random() * 0.35,
+          (Math.random() - 0.5) * 7.5 - 0.5
+        ),
+        target: new THREE.Vector3(
+          (Math.random() - 0.5) * 11,
+          -0.6,
+          (Math.random() - 0.5) * 7.5 - 0.5
+        ),
+        angle: Math.random() * Math.PI * 2,
+        swimPhase: Math.random() * Math.PI * 2,
+        state: 'ROAM'
+      };
+    }
+
+    function spawnInitialFish() {
+      for (let i = 0; i < 11; i++) {
+        const sp = FISH_SPECIES[Math.floor(Math.random() * FISH_SPECIES.length)];
+        const fish = createFishMesh(sp);
+        fish.mesh.position.copy(fish.pos);
+        scene.add(fish.mesh);
+        fishList.push(fish);
+      }
+    }
+
+    function respawnFish(fish) {
+      scene.remove(fish.mesh);
+      const idx = fishList.indexOf(fish);
+      if (idx > -1) fishList.splice(idx, 1);
+
+      const sp = FISH_SPECIES[Math.floor(Math.random() * FISH_SPECIES.length)];
+      const newFish = createFishMesh(sp);
+      const side = Math.random() > 0.5 ? 1 : -1;
+      newFish.pos.set(side * 9.5, -0.6, (Math.random() - 0.5) * 7);
+      newFish.mesh.position.copy(newFish.pos);
+      scene.add(newFish.mesh);
+      fishList.push(newFish);
+    }
+
+    function spawnRipple(x, z, maxRadius = 1.6, color = 0xffffff) {
+      const ringGeo = new THREE.RingGeometry(0.12, 0.2, 24);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.set(x, 0.04, z);
+      scene.add(ring);
+      ripples.push({ mesh: ring, age: 0, maxAge: 0.9, maxRadius });
+    }
+
+    // --- OYUN AKIŞI KONTROLLERİ ---
+    function showToast(msg, duration = 2200) {
+      statusToast.textContent = msg;
+      statusToast.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        statusToast.classList.add('hidden');
+      }, duration);
+    }
+
+    function updateHUD() {
+      scoreVal.textContent = score;
+      caughtVal.textContent = caughtCount;
+      bucketCountBadge.textContent = caughtBucket.length;
+    }
+
+    function setActionButton(mode) {
+      btnAction.classList.remove(
+        'from-sky-400', 'to-blue-600', 'hover:from-sky-300', 'hover:to-blue-500',
+        'from-amber-400', 'to-orange-500', 'hover:from-amber-300', 'hover:to-orange-400',
+        'from-rose-500', 'to-red-600', 'hover:from-rose-400', 'hover:to-red-500',
+        'animate-bite'
+      );
+      if (mode === 'CAST') {
+        btnAction.textContent = '🎣 OLTA AT!';
+        btnAction.classList.add('from-sky-400', 'to-blue-600', 'hover:from-sky-300', 'hover:to-blue-500');
+      } else if (mode === 'WAIT') {
+        btnAction.textContent = '⏳ Bekleniyor...';
+        btnAction.classList.add('from-amber-400', 'to-orange-500', 'hover:from-amber-300', 'hover:to-orange-400');
+      } else if (mode === 'BITE') {
+        btnAction.textContent = '⬆️ OLTAYI ÇEK!';
+        btnAction.classList.add('from-rose-500', 'to-red-600', 'hover:from-rose-400', 'hover:to-red-500', 'animate-bite');
+      }
+    }
+
+    function startCast(targetX = null, targetZ = null) {
+      if (gameState !== STATE.IDLE) return;
+      ensureAudio();
+      playCastSound();
+
+      const tx = targetX !== null ? THREE.MathUtils.clamp(targetX, -5.5, 5.5) : (Math.random() - 0.5) * 4;
+      const tz = targetZ !== null ? THREE.MathUtils.clamp(targetZ, -4.2, 3.2) : (Math.random() - 0.5) * 3 - 0.5;
+
+      castTargetPos.set(tx, 0, tz);
+      castProgress = 0;
+      gameState = STATE.CASTING;
+      bobberGroup.visible = true;
+      fishingLine.visible = true;
+      setActionButton('WAIT');
+    }
+
+    function pullRod() {
+      if (gameState === STATE.BITING && bitingFish) {
+        biteBanner.classList.add('hidden');
+        gameState = STATE.REELING;
+        reelProgress = 0;
+        reelStartX = bobberGroup.position.x;
+        reelStartZ = bobberGroup.position.z;
+        reelStruggleDir = Math.random() > 0.5 ? 1 : -1;
+        caughtFishObj = bitingFish;
+        playSplashSound();
+        caughtFishObj.state = 'CAUGHT';
+        bitingFish = null;
+        playCatchFanfare();
+        spawnRipple(bobberGroup.position.x, bobberGroup.position.z, 2.2, 0xfef08a);
+      } else if (gameState === STATE.WAITING) {
+        resetToIdle('Henüz bir şey gelmedi! Tekrar olta at 🎣');
+      }
+    }
+
+    function resetToIdle(toastMsg = null) {
+      gameState = STATE.IDLE;
+      bobberGroup.visible = false;
+      fishingLine.visible = false;
+      biteBanner.classList.add('hidden');
+      if (bitingFish) {
+        bitingFish.state = 'FLEE';
+        const fleeAngle = Math.random() * Math.PI * 2;
+        bitingFish.target.set(
+          Math.cos(fleeAngle) * 11,
+          -0.6 - Math.random() * 0.25,
+          Math.sin(fleeAngle) * 8.5
+        );
+        bitingFish = null;
+      }
+      setActionButton('CAST');
+      if (toastMsg) showToast(toastMsg);
+    }
+
+    function onFishCaughtComplete() {
+      gameState = STATE.CAUGHT;
+      const sp = caughtFishObj.species;
+      const weight = Math.round((150 + Math.random() * 450) * sp.scale);
+
+      score += sp.points;
+      caughtCount += 1;
+      albumCounts[sp.id] = (albumCounts[sp.id] || 0) + 1;
+      caughtBucket.push(sp.id);
+      bucketBounce = 1.0;
+      updateHUD();
+      saveProgress();
+
+      document.getElementById('catch-emoji').textContent = sp.emoji;
+      document.getElementById('catch-name').textContent = sp.name;
+      document.getElementById('catch-desc').textContent = sp.desc;
+      document.getElementById('catch-weight').textContent = `${weight} g`;
+      document.getElementById('catch-points').textContent = `+${sp.points} ⭐`;
+      catchModal.classList.remove('hidden');
+
+      if (typeof confetti === 'function') {
+        confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
+      }
+
+      respawnFish(caughtFishObj);
+      caughtFishObj = null;
+    }
+
+    function onCanvasPointerDown(e) {
+      if (!catchModal.classList.contains('hidden') || !albumModal.classList.contains('hidden') || !bucketModal.classList.contains('hidden')) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      if (bucketGroup) {
+        const bucketHits = raycaster.intersectObjects(bucketGroup.children, true);
+        if (bucketHits.length > 0) {
+          openBucketModal();
+          return;
+        }
+      }
+
+      if (gameState === STATE.IDLE) {
+        const hit = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(waterPlane, hit)) {
+          startCast(hit.x, hit.z);
+        } else {
+          startCast();
+        }
+      } else if (gameState === STATE.BITING || gameState === STATE.WAITING) {
+        pullRod();
+      }
+    }
+
+    // --- KOVA İÇİ 3B MİNİ SAHNE ---
+    let bScene = null, bCamera = null, bRenderer = null, bAnimId = null;
+    let bCreatures = [];
+
+    function openBucketModal() {
+      bucketModal.classList.remove('hidden');
+      renderBucketSummary();
+
+      if (caughtBucket.length === 0) {
+        bucketEmptyMsg.classList.remove('hidden');
+        bucketCanvasWrap.classList.add('hidden');
+        return;
+      }
+
+      bucketEmptyMsg.classList.add('hidden');
+      bucketCanvasWrap.classList.remove('hidden');
+      initBucket3D();
+    }
+
+    function closeBucketModal() {
+      bucketModal.classList.add('hidden');
+      if (bAnimId) {
+        cancelAnimationFrame(bAnimId);
+        bAnimId = null;
+      }
+      if (bRenderer) {
+        bRenderer.dispose();
+        bRenderer = null;
+      }
+      bucketCanvasWrap.innerHTML = '';
+      bCreatures = [];
+    }
+
+    function renderBucketSummary() {
+      bucketSummary.innerHTML = '';
+      const counts = {};
+      caughtBucket.forEach((id) => { counts[id] = (counts[id] || 0) + 1; });
+      Object.entries(counts).forEach(([id, count]) => {
+        const sp = FISH_SPECIES.find((s) => s.id === id);
+        if (!sp) return;
+        const badge = document.createElement('span');
+        badge.className = 'inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2.5 py-1 text-xs font-bold text-slate-700';
+        badge.textContent = `${sp.emoji} ${sp.name} ×${count}`;
+        bucketSummary.appendChild(badge);
+      });
+    }
+
+    function initBucket3D() {
+      bucketCanvasWrap.innerHTML = '';
+      bCreatures = [];
+
+      const w = bucketCanvasWrap.clientWidth || 400;
+      const h = bucketCanvasWrap.clientHeight || 260;
+
+      bScene = new THREE.Scene();
+      bScene.background = new THREE.Color(0xe0f2fe);
+
+      bCamera = new THREE.PerspectiveCamera(42, w / h, 0.1, 50);
+      bCamera.position.set(0, 7.2, 3.6);
+      bCamera.lookAt(0, -0.2, 0);
+
+      bRenderer = new THREE.WebGLRenderer({ antialias: true });
+      bRenderer.setSize(w, h);
+      bRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      bucketCanvasWrap.appendChild(bRenderer.domElement);
+
+      bScene.add(new THREE.HemisphereLight(0xffffff, 0x38bdf8, 0.95));
+      const dLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      dLight.position.set(4, 10, 4);
+      bScene.add(dLight);
+
+      const wall = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.1, 2.7, 2.4, 32, 1, true),
+        new THREE.MeshPhongMaterial({ color: 0xf59e0b, side: THREE.DoubleSide })
+      );
+      wall.position.y = -0.3;
+      bScene.add(wall);
+
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(3.1, 0.14, 10, 32),
+        new THREE.MeshLambertMaterial({ color: 0xfef08a })
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.9;
+      bScene.add(rim);
+
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(2.7, 32),
+        new THREE.MeshLambertMaterial({ color: 0x38bdf8 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -1.45;
+      bScene.add(floor);
+
+      // Kovadaki su gerçek su gibi çok şeffaf
+      const bWater = new THREE.Mesh(
+        new THREE.CircleGeometry(2.98, 32),
+        new THREE.MeshPhongMaterial({
+          color: 0xe0f2fe,
+          specular: 0xffffff,
+          transparent: true,
+          opacity: 0.10,
+          shininess: 180,
+          depthWrite: false
+        })
+      );
+      bWater.rotation.x = -Math.PI / 2;
+      bWater.position.y = 0.45;
+      bScene.add(bWater);
+
+      const listToShow = caughtBucket.slice(-18);
+      listToShow.forEach((id, idx) => {
+        const sp = FISH_SPECIES.find((s) => s.id === id);
+        if (!sp) return;
+        const { group, animParts } = buildCreatureGeometry(sp);
+        group.scale.setScalar(sp.scale * 0.62);
+        const radius = 0.55 + (idx % 4) * 0.48 + Math.random() * 0.25;
+        const angle = (idx / Math.max(1, listToShow.length)) * Math.PI * 2;
+        const yPos = -0.75 + (idx % 3) * 0.35;
+        const dir = idx % 2 === 0 ? 1 : -1;
+        bScene.add(group);
+        bCreatures.push({
+          mesh: group,
+          animParts,
+          species: sp,
+          radius,
+          angle,
+          yPos,
+          speed: (0.7 + Math.random() * 0.6) * dir,
+          phase: Math.random() * Math.PI * 2
+        });
+      });
+
+      let bLast = performance.now();
+      function animateBucket(now) {
+        if (!bRenderer) return;
+        bAnimId = requestAnimationFrame(animateBucket);
+        const dt = Math.min((now - bLast) / 1000, 0.05);
+        bLast = now;
+        const el = now * 0.001;
+
+        bCreatures.forEach((c) => {
+          c.angle += c.speed * dt;
+          const x = Math.cos(c.angle) * c.radius;
+          const z = Math.sin(c.angle) * c.radius;
+          c.mesh.position.set(x, c.yPos + Math.sin(el * 2.5 + c.phase) * 0.07, z);
+          c.mesh.rotation.y = c.speed > 0 ? -c.angle : -c.angle + Math.PI;
+          animateCreatureParts(c.animParts, c.species, el + c.phase, dt, 1);
+        });
+
+        bRenderer.render(bScene, bCamera);
+      }
+      bAnimId = requestAnimationFrame(animateBucket);
+    }
+
+    // --- OLAY DİNLEYİCİLERİ ---
+    btnAction.addEventListener('click', () => {
+      if (gameState === STATE.IDLE) startCast();
+      else if (gameState === STATE.BITING || gameState === STATE.WAITING) pullRod();
+    });
+
+    btnContinue.addEventListener('click', () => {
+      catchModal.classList.add('hidden');
+      resetToIdle();
+      startCast();
+    });
+
+    btnBucket.addEventListener('click', openBucketModal);
+    btnCloseBucket.addEventListener('click', closeBucketModal);
+    btnBucketDone.addEventListener('click', closeBucketModal);
+
+    btnDifficulty.addEventListener('click', () => {
+      easyMode = !easyMode;
+      if (easyMode) {
+        btnDifficulty.textContent = '🌟 Kolay Mod';
+        btnDifficulty.classList.remove('bg-orange-500', 'hover:bg-orange-600', 'border-orange-300');
+        btnDifficulty.classList.add('bg-emerald-500', 'hover:bg-emerald-600', 'border-emerald-300');
+        showToast('Kolay Mod açıldı: Yakalamak daha rahat! 🌟');
+      } else {
+        btnDifficulty.textContent = '⚡ Hızlı Mod';
+        btnDifficulty.classList.remove('bg-emerald-500', 'hover:bg-emerald-600', 'border-emerald-300');
+        btnDifficulty.classList.add('bg-orange-500', 'hover:bg-orange-600', 'border-orange-300');
+        showToast('Hızlı Mod açıldı: Canlılar daha çabuk kaçar! ⚡');
+      }
+    });
+
+    btnSound.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+      if (soundEnabled) playTone(523.25, 0.12, 'sine', 0.12);
+    });
+
+    function renderAlbum() {
+      albumGrid.innerHTML = '';
+      FISH_SPECIES.forEach((sp) => {
+        const count = albumCounts[sp.id] || 0;
+        const unlocked = count > 0;
+        const card = document.createElement('div');
+        card.className = `rounded-2xl p-3 text-center border-2 transition ${
+          unlocked ? 'bg-sky-50 border-sky-200' : 'bg-slate-50 border-slate-200 opacity-65'
+        }`;
+        card.innerHTML = `
+          <div class="text-4xl mb-1">${unlocked ? sp.emoji : '❔'}</div>
+          <div class="text-sm font-extrabold text-slate-800">${unlocked ? sp.name : 'Henüz Tutulmadı'}</div>
+          <div class="text-xs font-bold ${unlocked ? 'text-sky-600' : 'text-slate-400'} mt-1">
+            ${unlocked ? `${count} kez tutuldu • ${sp.points}⭐` : 'Oltanı at ve keşfet!'}
+          </div>
+        `;
+        albumGrid.appendChild(card);
+      });
+    }
+
+    btnAlbum.addEventListener('click', () => {
+      renderAlbum();
+      albumModal.classList.remove('hidden');
+    });
+
+    btnCloseAlbum.addEventListener('click', () => {
+      albumModal.classList.add('hidden');
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!catchModal.classList.contains('hidden')) {
+          catchModal.classList.add('hidden');
+          resetToIdle();
+          startCast();
+          return;
+        }
+        if (!bucketModal.classList.contains('hidden')) {
+          closeBucketModal();
+          return;
+        }
+        if (!albumModal.classList.contains('hidden')) {
+          albumModal.classList.add('hidden');
+          return;
+        }
+        if (gameState === STATE.IDLE) startCast();
+        else if (gameState === STATE.BITING || gameState === STATE.WAITING) pullRod();
+      }
+    });
+
+    function onWindowResize() {
+      if (!renderer || !camera) return;
+      const width = container.clientWidth || window.innerWidth;
+      const height = container.clientHeight || window.innerHeight;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    }
+
+    // --- ANA ANİMASYON DÖNGÜSÜ ---
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      const elapsed = now * 0.001;
+
+      if (waterGeo && waterBaseY) {
+        const posAttr = waterGeo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          const x = posAttr.getX(i);
+          const z = posAttr.getZ(i);
+          const wave = Math.sin(x * 0.55 + elapsed * 1.6) * 0.045 + Math.cos(z * 0.65 + elapsed * 1.3) * 0.045;
+          posAttr.setY(i, waterBaseY[i] + wave);
+        }
+        posAttr.needsUpdate = true;
+      }
+      if (waterTex) {
+        waterTex.offset.x = (elapsed * 0.02) % 1;
+        waterTex.offset.y = (elapsed * 0.015) % 1;
+      }
+      if (causticsTex) {
+        causticsTex.offset.x = (-elapsed * 0.025) % 1;
+        causticsTex.offset.y = (elapsed * 0.02) % 1;
+      }
+      if (bobberGroup.visible && wormSegments.length > 0) {
+        wormSegments.forEach((w) => {
+          const idx = w.baseIdx;
+          w.mesh.position.y = -1.16 - Math.sin(elapsed * 6 + idx * 0.9) * 0.045;
+          w.mesh.position.z = Math.cos(elapsed * 5 + idx * 0.8) * 0.035;
+        });
+      }
+
+      lilyPads.forEach((pad, idx) => {
+        pad.position.y = 0.04 + Math.sin(elapsed * 1.5 + idx) * 0.02;
+      });
+
+      if (bucketGroup) {
+        if (bucketBounce > 0) {
+          bucketBounce = Math.max(0, bucketBounce - dt * 2.5);
+          const s = 1 + Math.sin(bucketBounce * Math.PI) * 0.22;
+          bucketGroup.scale.set(s, s, s);
+        } else {
+          bucketGroup.scale.set(1, 1, 1);
+        }
+      }
+
+      const targetRodRot =
+        gameState === STATE.CASTING ? 0.4 :
+        gameState === STATE.BITING ? 0.25 + Math.sin(elapsed * 22) * 0.08 :
+        gameState === STATE.REELING ? (reelProgress < 0.65 ? -0.15 + Math.sin(elapsed * 28) * 0.18 : -0.48) : 0;
+      rodGroup.rotation.x += (targetRodRot - rodGroup.rotation.x) * Math.min(1, dt * 10);
+
+      rodTipPos.set(0, 2.0, -3.2).applyMatrix4(rodGroup.matrixWorld);
+
+      if (gameState === STATE.CASTING) {
+        castProgress += dt * 1.8;
+        const t = Math.min(castProgress, 1);
+        const currX = THREE.MathUtils.lerp(rodTipPos.x, castTargetPos.x, t);
+        const currZ = THREE.MathUtils.lerp(rodTipPos.z, castTargetPos.z, t);
+        const arcY = THREE.MathUtils.lerp(rodTipPos.y, 0, t) + Math.sin(t * Math.PI) * 2.5;
+        bobberGroup.position.set(currX, arcY, currZ);
+
+        if (t >= 1) {
+          gameState = STATE.WAITING;
+          waitTimer = 0;
+          waitDuration = easyMode ? (1.8 + Math.random() * 2.0) : (2.2 + Math.random() * 2.8);
+          playSplashSound();
+          spawnRipple(castTargetPos.x, castTargetPos.z, 1.8);
+        }
+      } else if (gameState === STATE.WAITING) {
+        bobberGroup.position.y = Math.sin(elapsed * 3) * 0.05;
+        waitTimer += dt;
+
+        if (waitTimer >= waitDuration && !bitingFish) {
+          let closest = null;
+          let minDist = Infinity;
+          fishList.forEach((f) => {
+            if (f.state === 'ROAM') {
+              const d = f.pos.distanceTo(bobberGroup.position);
+              if (d < minDist) {
+                minDist = d;
+                closest = f;
+              }
+            }
+          });
+          if (closest) {
+            closest.state = 'APPROACH';
+            bitingFish = closest;
+          }
+        }
+      } else if (gameState === STATE.BITING) {
+        // Balık yemi yerken kancayı ve şamandırayı hafifçe sürüklesin
+        bobberGroup.position.x = THREE.MathUtils.clamp(bobberGroup.position.x + biteDragX * dt, -5.5, 5.5);
+        bobberGroup.position.z = THREE.MathUtils.clamp(bobberGroup.position.z + biteDragZ * dt, -4.2, 3.2);
+        bobberGroup.position.y = -0.06 + Math.sin(elapsed * 8) * 0.04;
+        if (Math.random() < dt * 5) {
+          spawnRipple(bobberGroup.position.x, bobberGroup.position.z, 1.2, 0xfde047);
+        }
+
+        biteTimer -= dt;
+        const ratio = Math.max(0, biteTimer / biteMaxDuration);
+        biteTimerBar.style.width = `${ratio * 100}%`;
+        biteTimerText.textContent = `${Math.max(0, biteTimer).toFixed(1)} saniye`;
+
+        if (biteTimer <= 0) {
+          playEscapeSound();
+          spawnRipple(bobberGroup.position.x, bobberGroup.position.z, 2.0, 0xf87171);
+          resetToIdle('Tüh, kaçtı! Bir dahaki sefere daha hızlı çek 🐟💨');
+        }
+      } else if (gameState === STATE.REELING && caughtFishObj) {
+        reelProgress += dt * 0.65; // ~1.5 saniyelik enerjik kurtulma mücadelesi
+        const t = Math.min(reelProgress, 1);
+
+        if (t < 0.62) {
+          // 1. Aşama: Balık suda hızla sağa sola kıvrılıp kancayı sürükler!
+          const sp = t / 0.62;
+          const sweepX = Math.sin(elapsed * 13) * 1.15 * reelStruggleDir;
+          const dragZ = -Math.abs(Math.cos(elapsed * 9)) * 0.6 + sp * 0.55;
+          const fx = THREE.MathUtils.clamp(reelStartX + sweepX, -5.5, 5.5);
+          const fz = THREE.MathUtils.clamp(reelStartZ + dragZ, -4.2, 3.8);
+
+          caughtFishObj.mesh.position.set(fx, -0.95, fz);
+          caughtFishObj.mesh.rotation.x = 0;
+          caughtFishObj.mesh.rotation.z = 0;
+          caughtFishObj.mesh.rotation.y = Math.atan2(Math.cos(elapsed * 13) * reelStruggleDir, -0.3) + Math.sin(elapsed * 32) * 1.15;
+
+          bobberGroup.position.x += (fx - bobberGroup.position.x) * Math.min(1, dt * 14);
+          bobberGroup.position.z += (fz - bobberGroup.position.z) * Math.min(1, dt * 14);
+          bobberGroup.position.y = -0.06;
+
+          if (Math.random() < dt * 14) {
+            spawnRipple(fx, fz, 1.5, 0xffffff);
+          }
+        } else {
+          // 2. Aşama: Sudan çıkarılıp havada sallanırken de hızla sağa sola çırpınır!
+          const lp = (t - 0.62) / 0.38;
+          const currX = THREE.MathUtils.lerp(bobberGroup.position.x, 0.4, lp * 0.28);
+          const currZ = THREE.MathUtils.lerp(bobberGroup.position.z, 5.2, lp * 0.28);
+          bobberGroup.position.set(currX, THREE.MathUtils.lerp(-0.06, 2.7, lp), currZ);
+
+          const airSwingX = Math.sin(elapsed * 32) * 0.24;
+          caughtFishObj.mesh.position.set(
+            bobberGroup.position.x + airSwingX,
+            bobberGroup.position.y - 0.95,
+            bobberGroup.position.z
+          );
+          caughtFishObj.mesh.rotation.x = 0.25 + Math.sin(elapsed * 26) * 0.3;
+          caughtFishObj.mesh.rotation.z = 0;
+          caughtFishObj.mesh.rotation.y = Math.sin(elapsed * 36) * 1.25;
+        }
+
+        if (t >= 1) {
+          caughtFishObj.mesh.rotation.x = 0;
+          bobberGroup.visible = false;
+          fishingLine.visible = false;
+          onFishCaughtComplete();
+        }
+      }
+
+      if (fishingLine.visible) {
+        const linePos = fishingLine.geometry.attributes.position;
+        linePos.setXYZ(0, rodTipPos.x, rodTipPos.y, rodTipPos.z);
+        linePos.setXYZ(1, bobberGroup.position.x, bobberGroup.position.y + 0.25, bobberGroup.position.z);
+        linePos.needsUpdate = true;
+      }
+
+      fishList.forEach((fish) => {
+        if (fish.state === 'CAUGHT') {
+          animateCreatureParts(fish.animParts, fish.species, elapsed + fish.swimPhase, dt, 5.5);
+          return;
+        }
+
+        let speed = fish.species.speed;
+        if (fish.state === 'APPROACH') {
+          fish.target.set(bobberGroup.position.x, -0.95, bobberGroup.position.z);
+          speed *= 1.45;
+          const dist = fish.pos.distanceTo(fish.target);
+          if (dist < 0.65 && gameState === STATE.WAITING) {
+            fish.state = 'BITE';
+            gameState = STATE.BITING;
+            biteMaxDuration = easyMode ? 4.5 : 2.8;
+            biteTimer = biteMaxDuration;
+            const dragAng = Math.random() * Math.PI * 2;
+            const dragSpeed = Math.random() < 0.65 ? (0.45 + Math.random() * 0.45) : 0.15;
+            biteDragX = Math.cos(dragAng) * dragSpeed;
+            biteDragZ = Math.sin(dragAng) * dragSpeed;
+            biteBanner.classList.remove('hidden');
+            setActionButton('BITE');
+            playBiteSound();
+            spawnRipple(bobberGroup.position.x, bobberGroup.position.z, 1.5, 0xfacc15);
+          }
+        } else if (fish.state === 'BITE') {
+          fish.target.set(bobberGroup.position.x, -0.9, bobberGroup.position.z);
+          speed = 0.4;
+        } else if (fish.state === 'FLEE') {
+          speed *= 3.0;
+          if (
+            fish.pos.distanceTo(fish.target) < 1.0 ||
+            Math.abs(fish.pos.x) > 8 ||
+            Math.abs(fish.pos.z) > 6.5
+          ) {
+            fish.state = 'ROAM';
+            fish.target.set(
+              (Math.random() - 0.5) * 11,
+              -0.55 - Math.random() * 0.35,
+              (Math.random() - 0.5) * 7.5 - 0.5
+            );
+          }
+        } else {
+          if (fish.pos.distanceTo(fish.target) < 0.8) {
+            fish.target.set(
+              (Math.random() - 0.5) * 11,
+              -0.55 - Math.random() * 0.35,
+              (Math.random() - 0.5) * 7.5 - 0.5
+            );
+          }
+        }
+
+        const dir = new THREE.Vector3().subVectors(fish.target, fish.pos);
+        const dist = dir.length();
+        if (dist > 0.05) {
+          dir.normalize();
+          fish.pos.addScaledVector(dir, Math.min(dist, speed * dt));
+          const targetAngle = Math.atan2(dir.x, dir.z);
+          let diff = targetAngle - fish.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          fish.angle += diff * Math.min(1, dt * 5);
+        }
+
+        fish.mesh.position.copy(fish.pos);
+        fish.mesh.rotation.y = fish.angle;
+        animateCreatureParts(fish.animParts, fish.species, elapsed + fish.swimPhase, dt, fish.state === 'FLEE' ? 2.2 : 1);
+      });
+
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const r = ripples[i];
+        r.age += dt;
+        const p = r.age / r.maxAge;
+        if (p >= 1) {
+          scene.remove(r.mesh);
+          r.mesh.geometry.dispose();
+          r.mesh.material.dispose();
+          ripples.splice(i, 1);
+        } else {
+          const s = 1 + p * r.maxRadius * 4;
+          r.mesh.scale.set(s, 1, s);
+          r.mesh.material.opacity = (1 - p) * 0.8;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      updateHUD();
+      initThree();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
