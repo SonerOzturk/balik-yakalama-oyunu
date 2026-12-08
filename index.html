@@ -6,6 +6,7 @@
   <title>Minik Balıkçı - 3B Balık Tutma Oyunu</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <style>
     * {
@@ -186,6 +187,7 @@
     const FISH_SPECIES = [
       {
         id: 'goldfish',
+        glb: 'models/fish_gold.glb',
         type: 'fish',
         name: 'Altın Balık',
         emoji: '🐠',
@@ -198,6 +200,7 @@
       },
       {
         id: 'clownfish',
+        glb: 'models/fish_clown.glb',
         type: 'clownfish',
         name: 'Palyaço Balığı',
         emoji: '🐠',
@@ -210,6 +213,7 @@
       },
       {
         id: 'blue_tang',
+        glb: 'models/fish_blue.glb',
         type: 'fish',
         name: 'Mavi Şimşek',
         emoji: '🐟',
@@ -222,6 +226,7 @@
       },
       {
         id: 'puffer',
+        glb: 'models/puffer.glb',
         type: 'puffer',
         name: 'Balon Balığı',
         emoji: '🐡',
@@ -234,6 +239,7 @@
       },
       {
         id: 'pink_snapper',
+        glb: 'models/fish_pink.glb',
         type: 'fish',
         name: 'Pembe Mercan',
         emoji: '🐟',
@@ -246,6 +252,7 @@
       },
       {
         id: 'jellyfish',
+        glb: 'models/jellyfish.glb',
         type: 'jellyfish',
         name: 'Deniz Anası',
         emoji: '🪼',
@@ -258,6 +265,7 @@
       },
       {
         id: 'starfish',
+        glb: 'models/starfish.glb',
         type: 'starfish',
         name: 'Deniz Yıldızı',
         emoji: '⭐',
@@ -270,6 +278,7 @@
       },
       {
         id: 'squid',
+        glb: 'models/squid.glb',
         type: 'squid',
         name: 'Kalamar',
         emoji: '🦑',
@@ -282,6 +291,7 @@
       },
       {
         id: 'emerald_trout',
+        glb: 'models/fish_green.glb',
         type: 'fish',
         name: 'Zümrüt Alabalık',
         emoji: '🐟',
@@ -294,6 +304,7 @@
       },
       {
         id: 'swordfish',
+        glb: 'models/swordfish.glb',
         type: 'swordfish',
         name: 'Kılıç Balığı',
         emoji: '🗡️',
@@ -306,6 +317,7 @@
       },
       {
         id: 'octopus',
+        glb: 'models/octopus.glb',
         type: 'octopus',
         name: 'Ahtapot',
         emoji: '🐙',
@@ -318,6 +330,7 @@
       },
       {
         id: 'royal_purple',
+        glb: 'models/fish_purple.glb',
         type: 'fish',
         name: 'Mor Prenses',
         emoji: '🐋',
@@ -330,6 +343,7 @@
       },
       {
         id: 'rainbow_king',
+        glb: 'models/fish_king.glb',
         type: 'fish',
         name: 'Güneş Kralı',
         emoji: '🦈',
@@ -539,6 +553,7 @@
       buildDockRodAndBucket();
       buildBobberAndLine();
       spawnInitialFish();
+      loadBlenderModels();
 
       window.addEventListener('resize', onWindowResize);
       renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
@@ -908,6 +923,17 @@
     function buildCreatureGeometry(species) {
       const group = new THREE.Group();
       let animParts = [];
+
+      if (blenderModelCache[species.id]) {
+        const model = blenderModelCache[species.id].clone();
+        group.add(model);
+        group.scale.setScalar(species.scale);
+        animParts.push({
+          mesh: model,
+          kind: species.type === 'starfish' ? 'spin' : species.type === 'jellyfish' ? 'pulse' : 'swimBody'
+        });
+        return { group, animParts };
+      }
       const mainMat = new THREE.MeshPhongMaterial({ color: species.color, shininess: 65 });
       const subMat = new THREE.MeshPhongMaterial({ color: species.bellyColor, shininess: 50 });
       const eyeWhiteGeo = new THREE.SphereGeometry(0.075, 10, 10);
@@ -1200,7 +1226,10 @@
     function animateCreatureParts(animParts, species, elapsed, dt, speedMult = 1) {
       if (!animParts) return;
       animParts.forEach((part) => {
-        if (part.kind === 'tail') {
+        if (part.kind === 'swimBody') {
+          part.mesh.rotation.y = Math.sin(elapsed * 7 * speedMult) * 0.14;
+          part.mesh.rotation.z = Math.cos(elapsed * 5 * speedMult) * 0.05;
+        } else if (part.kind === 'tail') {
           part.mesh.rotation.y = Math.sin(elapsed * 8 * speedMult) * 0.45;
         } else if (part.kind === 'finR') {
           part.mesh.rotation.y = Math.sin(elapsed * 9 * speedMult) * 0.35;
@@ -1215,6 +1244,46 @@
         } else if (part.kind === 'spin') {
           part.mesh.rotation.y += dt * 1.4 * speedMult;
         }
+      });
+    }
+
+    const blenderModelCache = {};
+
+    function loadBlenderModels() {
+      if (typeof THREE.GLTFLoader !== 'function') return;
+      const loader = new THREE.GLTFLoader();
+      FISH_SPECIES.forEach((sp) => {
+        if (!sp.glb) return;
+        loader.load(
+          sp.glb,
+          (gltf) => {
+            const model = gltf.scene;
+            model.traverse((child) => {
+              if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+              }
+            });
+            blenderModelCache[sp.id] = model;
+            // Halihazırda gölette yüzen aynı türdeki canlıları Blender modeliyle güncelle
+            fishList.forEach((f) => {
+              if (f.species.id === sp.id && !f.usesBlender) {
+                const { group, animParts } = buildCreatureGeometry(sp);
+                scene.remove(f.mesh);
+                f.mesh = group;
+                f.animParts = animParts;
+                f.usesBlender = true;
+                f.mesh.position.copy(f.pos);
+                f.mesh.rotation.y = f.angle;
+                scene.add(f.mesh);
+              }
+            });
+          },
+          undefined,
+          () => {
+            // Dosya yüklenemezse prosedürel 3B model yedek olarak kullanılır
+          }
+        );
       });
     }
 
