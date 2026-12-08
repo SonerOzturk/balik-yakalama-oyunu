@@ -471,6 +471,8 @@
     let waterMesh, waterGeo, waterBaseY, causticsTex, waterTex;
     let wormSegments = [];
     let dockGroup, rodGroup, bucketGroup, rodTipPos = new THREE.Vector3();
+    let rodSegments = [], rodTipNode = null;
+    let rodBaseRot = 0, rodFlex = 0, rodFlexVel = 0, rodSway = 0, rodSwayVel = 0;
     let bobberGroup, fishingLine;
     let fishList = [];
     let ripples = [];
@@ -548,33 +550,41 @@
       c.height = 512;
       const ctx = c.getContext('2d');
 
-      ctx.fillStyle = '#ebd5a3';
+      ctx.fillStyle = '#f3dfa2';
       ctx.fillRect(0, 0, 512, 512);
 
-      // Yumuşak kum dalgaları (ripples)
-      for (let y = 0; y < 512; y += 24) {
-        const grad = ctx.createLinearGradient(0, y, 0, y + 24);
-        grad.addColorStop(0, 'rgba(217, 185, 122, 0.35)');
-        grad.addColorStop(0.5, 'rgba(247, 232, 192, 0.35)');
-        grad.addColorStop(1, 'rgba(217, 185, 122, 0.35)');
+      // Belirgin deniz kumu dalga izleri
+      for (let y = 0; y < 512; y += 22) {
+        const grad = ctx.createLinearGradient(0, y, 0, y + 22);
+        grad.addColorStop(0, 'rgba(205, 168, 98, 0.42)');
+        grad.addColorStop(0.45, 'rgba(252, 238, 198, 0.45)');
+        grad.addColorStop(1, 'rgba(205, 168, 98, 0.42)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.moveTo(0, y);
-        for (let x = 0; x <= 512; x += 32) {
-          ctx.lineTo(x, y + Math.sin(x * 0.03 + y * 0.05) * 6);
+        for (let x = 0; x <= 512; x += 24) {
+          ctx.lineTo(x, y + Math.sin(x * 0.035 + y * 0.04) * 5.5);
         }
-        ctx.lineTo(512, y + 24);
-        ctx.lineTo(0, y + 24);
+        ctx.lineTo(512, y + 22);
+        ctx.lineTo(0, y + 22);
         ctx.closePath();
         ctx.fill();
       }
 
-      // İnce kum taneleri
-      for (let i = 0; i < 4500; i++) {
+      // Doğal deniz kumu tanecikleri ve küçük deniz kabukları
+      for (let i = 0; i < 6500; i++) {
         const x = Math.random() * 512;
         const y = Math.random() * 512;
-        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(180, 145, 85, 0.25)' : 'rgba(255, 248, 225, 0.32)';
+        ctx.fillStyle = Math.random() > 0.45 ? 'rgba(176, 138, 72, 0.28)' : 'rgba(255, 251, 235, 0.4)';
         ctx.fillRect(x, y, 2, 2);
+      }
+      for (let i = 0; i < 28; i++) {
+        const sx = Math.random() * 512;
+        const sy = Math.random() * 512;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 245, 245, 0.72)' : 'rgba(244, 180, 180, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 3.5, 2.2, Math.random() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       const tex = new THREE.CanvasTexture(c);
@@ -778,13 +788,35 @@
       handle.rotation.x = -Math.PI / 3;
       rodGroup.add(handle);
 
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.025, 0.07, 3.6, 10),
-        new THREE.MeshLambertMaterial({ color: 0xf59e0b })
-      );
-      pole.position.set(0, 1.0, -1.65);
-      pole.rotation.x = -Math.PI / 3;
-      rodGroup.add(pole);
+      const segMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+      const tipMat = new THREE.MeshLambertMaterial({ color: 0xfef08a });
+      rodSegments = [];
+      let parentNode = rodGroup;
+      const segCount = 5;
+      const segLen = 0.72;
+      for (let i = 0; i < segCount; i++) {
+        const pivot = new THREE.Group();
+        if (i === 0) {
+          pivot.position.set(0, 0.18, -0.32);
+          pivot.rotation.x = -Math.PI / 3;
+        } else {
+          pivot.position.set(0, segLen, 0);
+        }
+        const rBot = 0.068 - i * 0.011;
+        const rTop = 0.068 - (i + 1) * 0.011;
+        const segMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(Math.max(0.014, rTop), rBot, segLen, 10),
+          i === segCount - 1 ? tipMat : segMat
+        );
+        segMesh.position.y = segLen * 0.5;
+        pivot.add(segMesh);
+        parentNode.add(pivot);
+        rodSegments.push(pivot);
+        parentNode = pivot;
+      }
+      rodTipNode = new THREE.Object3D();
+      rodTipNode.position.set(0, segLen, 0);
+      parentNode.add(rodTipNode);
 
       dockGroup.add(rodGroup);
       scene.add(dockGroup);
@@ -1290,6 +1322,9 @@
 
       castTargetPos.set(tx, 0, tz);
       castProgress = 0;
+      rodFlex = -0.35;
+      rodFlexVel = 3.8;
+      rodSwayVel = (tx - 0.8) * 0.45;
       gameState = STATE.CASTING;
       bobberGroup.visible = true;
       fishingLine.visible = true;
@@ -1305,6 +1340,7 @@
         reelStartZ = bobberGroup.position.z;
         reelStruggleDir = Math.random() > 0.5 ? 1 : -1;
         caughtFishObj = bitingFish;
+        rodFlexVel = -2.2;
         playSplashSound();
         caughtFishObj.state = 'CAUGHT';
         bitingFish = null;
@@ -1691,13 +1727,46 @@
         }
       }
 
-      const targetRodRot =
-        gameState === STATE.CASTING ? 0.4 :
-        gameState === STATE.BITING ? 0.25 + Math.sin(elapsed * 22) * 0.08 :
-        gameState === STATE.REELING ? (reelProgress < 0.65 ? -0.15 + Math.sin(elapsed * 28) * 0.18 : -0.48) : 0;
-      rodGroup.rotation.x += (targetRodRot - rodGroup.rotation.x) * Math.min(1, dt * 10);
+      let targetBaseRot = 0;
+      let targetFlex = 0;
+      let targetSway = 0;
 
-      rodTipPos.set(0, 2.0, -3.2).applyMatrix4(rodGroup.matrixWorld);
+      if (gameState === STATE.CASTING) {
+        targetBaseRot = castProgress < 0.25 ? 0.35 : -0.15;
+        targetFlex = castProgress < 0.25 ? 0.14 : -0.12;
+      } else if (gameState === STATE.WAITING) {
+        targetBaseRot = -0.05;
+        targetFlex = -0.03 + Math.sin(elapsed * 1.8) * 0.015;
+      } else if (gameState === STATE.BITING) {
+        targetBaseRot = -0.08;
+        targetFlex = -0.14 + Math.sin(elapsed * 20) * 0.13;
+        targetSway = Math.sin(elapsed * 11) * 0.035;
+      } else if (gameState === STATE.REELING) {
+        targetBaseRot = reelProgress < 0.62 ? 0.18 : 0.35;
+        targetFlex = reelProgress < 0.62 ? -0.22 + Math.sin(elapsed * 18) * 0.06 : -0.18;
+        targetSway = reelProgress < 0.62 ? Math.sin(elapsed * 13) * 0.14 * reelStruggleDir : 0;
+      }
+
+      rodBaseRot += (targetBaseRot - rodBaseRot) * Math.min(1, dt * 10);
+      rodGroup.rotation.x = rodBaseRot;
+
+      rodFlexVel += ((targetFlex - rodFlex) * 85 - rodFlexVel * 7.5) * dt;
+      rodFlex += rodFlexVel * dt;
+
+      rodSwayVel += ((targetSway - rodSway) * 65 - rodSwayVel * 6.5) * dt;
+      rodSway += rodSwayVel * dt;
+
+      rodSegments.forEach((seg, idx) => {
+        const weight = (idx + 1) / rodSegments.length;
+        const baseTilt = idx === 0 ? -Math.PI / 3 : 0;
+        seg.rotation.x = baseTilt + rodFlex * (0.35 + weight * 0.85);
+        seg.rotation.z = rodSway * (0.25 + weight * 0.75);
+      });
+
+      rodGroup.updateMatrixWorld(true);
+      if (rodTipNode) {
+        rodTipNode.getWorldPosition(rodTipPos);
+      }
 
       if (gameState === STATE.CASTING) {
         castProgress += dt * 1.8;
