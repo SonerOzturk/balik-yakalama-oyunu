@@ -2,12 +2,13 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Minik Balıkçı - 3B Balık Tutma Oyunu</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="stylesheet" href="style.css">
   <style>
     * {
       box-sizing: border-box;
@@ -55,6 +56,7 @@
 </head>
 <body>
   <div id="game-container">
+    <p id="scene-status" class="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 z-20 w-max max-w-[90%] rounded-2xl bg-white/95 px-4 py-2 text-center text-sm font-bold text-sky-900 shadow-lg" role="status">Gölet hazırlanıyor…</p>
     <!-- Üst Bilgi Paneli (HUD) -->
     <div class="pointer-events-none absolute top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
       <!-- Sol: Skor, Balık Sayısı ve Kova -->
@@ -73,60 +75,41 @@
             <div id="caught-val" class="text-base sm:text-xl font-extrabold text-slate-800 leading-none">0</div>
           </div>
         </div>
-        <button id="btn-bucket" class="flex items-center gap-1.5 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs sm:text-sm font-black text-slate-900 shadow-lg border-2 border-white transition">
+        <button id="btn-bucket" aria-haspopup="dialog" class="flex items-center gap-1.5 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs sm:text-sm font-black text-slate-900 shadow-lg border-2 border-white transition">
           <span class="text-lg sm:text-xl leading-none">🪣</span>
           <span>Kova (<span id="bucket-count-badge">0</span>)</span>
         </button>
       </div>
 
-      <!-- Sağ: Zorluk, Albüm ve Ses -->
+      <!-- Sağ: Albüm ve Ses -->
       <div class="pointer-events-auto flex items-center gap-2">
-        <button id="btn-difficulty" class="rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 px-3 py-2 text-xs sm:text-sm font-bold text-white shadow-lg transition border-2 border-emerald-300" title="Zorluk Seviyesi">
-          🌟 Kolay Mod
-        </button>
-        <button id="btn-album" class="rounded-2xl bg-indigo-500 hover:bg-indigo-600 active:scale-95 px-3 py-2 text-xs sm:text-sm font-bold text-white shadow-lg transition border-2 border-indigo-300">
+        <button id="btn-album" aria-haspopup="dialog" class="rounded-2xl bg-indigo-500 hover:bg-indigo-600 active:scale-95 px-3 py-2 text-xs sm:text-sm font-bold text-white shadow-lg transition border-2 border-indigo-300">
           📖 Balıklarım
         </button>
-        <button id="btn-sound" class="rounded-2xl bg-white/90 hover:bg-white active:scale-95 p-2 sm:px-3 sm:py-2 text-lg sm:text-xl shadow-lg transition border-2 border-sky-200" title="Sesi Aç/Kapat" aria-label="Sesi Aç veya Kapat">
+        <button id="btn-sound" class="rounded-2xl bg-white/90 hover:bg-white active:scale-95 p-2 sm:px-3 sm:py-2 text-lg sm:text-xl shadow-lg transition border-2 border-sky-200" title="Sesi Aç/Kapat" aria-label="Oyun sesi" aria-pressed="true">
           🔊
         </button>
       </div>
     </div>
 
-    <!-- Balık Geldiğinde Çıkan Süre Çubuğu -->
-    <div id="bite-banner" class="pointer-events-none hidden absolute top-24 sm:top-24 left-1/2 -translate-x-1/2 z-20 w-[90%] max-w-md animate-pop">
-      <div class="rounded-3xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 p-1 shadow-2xl">
-        <div class="rounded-[20px] bg-white px-4 py-3 text-center">
-          <div class="text-base sm:text-xl font-black text-rose-600 tracking-wide">
-            ⚡ BİR ŞEY YEMİ YİYOR! HEMEN ÇEK! ⚡
-          </div>
-          <div class="mt-2 h-4 w-full overflow-hidden rounded-full bg-slate-200 p-0.5">
-            <div id="bite-timer-bar" class="h-full w-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-none"></div>
-          </div>
-          <div id="bite-timer-text" class="mt-1 text-xs font-bold text-slate-600">4.5 saniye</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Durum Mesajı (Yüzen Bildirim) -->
-    <div id="status-toast" class="pointer-events-none hidden absolute top-28 left-1/2 -translate-x-1/2 z-20 rounded-2xl bg-slate-900/85 px-5 py-2.5 text-center text-sm sm:text-base font-bold text-white shadow-xl backdrop-blur-sm">
+    <div id="bite-banner" class="pointer-events-none hidden absolute top-24 left-1/2 -translate-x-1/2 z-20 w-max max-w-[90%] animate-pop rounded-2xl border-2 border-emerald-200 bg-white px-4 py-3 text-center font-black text-emerald-800 shadow-xl">
+      🐟 Balık geldi!
     </div>
 
     <!-- Alt Kontrol Alanı -->
     <div class="pointer-events-none absolute bottom-4 sm:bottom-6 left-0 right-0 z-10 flex flex-col items-center gap-2 px-4">
-      <button id="btn-action" class="pointer-events-auto rounded-full bg-gradient-to-b from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 active:scale-95 px-8 py-4 text-xl sm:text-2xl font-black text-white shadow-2xl border-4 border-white transition transform">
+      <p id="action-hint" class="sr-only" role="status"></p>
+      <button id="btn-action" aria-describedby="action-hint" disabled class="pointer-events-auto rounded-full active:scale-95 px-8 py-4 text-xl sm:text-2xl font-black text-white shadow-2xl border-4 border-white transition transform">
         🎣 OLTA AT!
       </button>
 
     </div>
 
     <!-- Balık Yakalama Kutlama Kartı -->
-    <div id="catch-modal" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+    <dialog id="catch-modal" class="game-dialog" aria-labelledby="catch-name" aria-describedby="catch-desc">
       <div class="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl border-4 border-amber-300 transform transition">
-        <div id="catch-emoji" class="text-6xl sm:text-7xl mb-2">🐠</div>
-        <div class="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-700 mb-1">
-          Harika Yakalama!
-        </div>
+        <div id="catch-emoji" aria-hidden="true" class="text-6xl sm:text-7xl mb-2">🐠</div>
+        <div id="catch-achievement" class="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-700 mb-1">Harika Yakalama!</div>
         <h2 id="catch-name" class="text-2xl font-black text-slate-800">Palyaço Balığı</h2>
         <p id="catch-desc" class="mt-1 text-sm text-slate-600">Turuncu ve beyaz çizgili çok sevimli bir balık!</p>
         <div class="mt-4 flex justify-center gap-4 rounded-2xl bg-sky-50 p-3 border border-sky-100">
@@ -140,36 +123,54 @@
             <div id="catch-points" class="text-lg font-black text-amber-600">+20 ⭐</div>
           </div>
         </div>
-        <button id="btn-continue" class="mt-5 w-full rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 active:scale-95 py-3.5 text-lg font-black text-white shadow-lg transition">
+        <p id="catch-bonus" hidden class="mt-3 text-sm font-bold text-emerald-700"></p>
+        <button id="btn-continue" autofocus class="mt-5 w-full rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 active:scale-95 py-3.5 text-lg font-black text-white shadow-lg transition">
           Tekrar Olta At! 🎣
         </button>
+        <button id="btn-shore" class="mt-2 w-full rounded-2xl py-2 text-sm font-bold text-slate-600 hover:bg-slate-100">İskeleye dön</button>
       </div>
-    </div>
+    </dialog>
 
     <!-- Balık Albümü Modalı -->
-    <div id="album-modal" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm">
+    <dialog id="album-modal" class="game-dialog" aria-labelledby="album-title">
       <div class="w-full max-w-xl max-h-[85vh] flex flex-col rounded-3xl bg-white p-5 sm:p-6 shadow-2xl border-4 border-indigo-200">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-          <h2 class="text-xl sm:text-2xl font-black text-slate-800">📖 Deniz Canlıları Albümüm</h2>
-          <button id="btn-close-album" class="rounded-full bg-slate-100 hover:bg-slate-200 p-2 text-slate-600 font-bold leading-none">✕</button>
+          <div>
+            <h2 id="album-title" class="text-xl sm:text-2xl font-black text-slate-800">📖 Deniz Canlıları Albümüm</h2>
+            <p id="album-progress" class="text-xs font-semibold text-slate-600"></p>
+          </div>
+          <button id="btn-close-album" autofocus aria-label="Albümü kapat" class="rounded-full bg-slate-100 hover:bg-slate-200 p-2 text-slate-600 font-bold leading-none">✕</button>
         </div>
-        <div id="album-grid" class="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto pr-1">
+        <section class="mt-3 shrink-0 space-y-1 rounded-2xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900" aria-label="Koleksiyon hedefi">
+          <div class="flex flex-wrap justify-between gap-x-2">
+            <strong id="goal-description"></strong><span id="goal-reward"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <progress id="goal-bar" class="w-full min-w-0 accent-sky-600" value="0" max="3" aria-labelledby="goal-description"></progress>
+            <span id="goal-count" class="shrink-0 tabular-nums">0 / 3</span>
+          </div>
+        </section>
+        <div class="mt-3 flex shrink-0 flex-wrap gap-2" aria-label="Albüm filtresi">
+          <button id="filter-all" class="album-filter rounded-full px-3 py-2 text-xs font-bold" aria-pressed="true">Tüm türler</button>
+          <button id="filter-discovered" class="album-filter rounded-full px-3 py-2 text-xs font-bold" aria-pressed="false">Keşfedilenler</button>
+        </div>
+        <div id="album-grid" class="mt-3 grid grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
         </div>
       </div>
-    </div>
+    </dialog>
 
     <!-- Kova İçi 3B Yüzme Modalı -->
-    <div id="bucket-modal" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+    <dialog id="bucket-modal" class="game-dialog" aria-labelledby="bucket-title">
       <div class="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl border-4 border-amber-300 flex flex-col">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-          <h2 class="text-xl sm:text-2xl font-black text-slate-800">🪣 Kovamdaki Canlılar</h2>
-          <button id="btn-close-bucket" class="rounded-full bg-slate-100 hover:bg-slate-200 p-2 text-slate-600 font-bold leading-none">✕</button>
+          <h2 id="bucket-title" class="text-xl sm:text-2xl font-black text-slate-800">🪣 Kovamdaki Canlılar</h2>
+          <button id="btn-close-bucket" autofocus aria-label="Kovayı kapat" class="rounded-full bg-slate-100 hover:bg-slate-200 p-2 text-slate-600 font-bold leading-none">✕</button>
         </div>
         <div id="bucket-empty-msg" class="hidden py-10 text-center text-slate-500 font-semibold">
           <div class="text-5xl mb-2">🪣</div>
           Kovan henüz boş! Olta atıp balık, deniz anası, kalamar, ahtapot veya deniz yıldızı yakala!
         </div>
-        <div id="bucket-canvas-wrap" class="relative mt-3 h-64 sm:h-72 w-full overflow-hidden rounded-2xl bg-sky-100 border-2 border-sky-200">
+        <div id="bucket-canvas-wrap" aria-hidden="true" class="hidden relative mt-3 h-[min(36dvh,18rem)] w-full overflow-hidden rounded-2xl bg-sky-100 border-2 border-sky-200">
         </div>
         <div id="bucket-summary" class="mt-3 flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
         </div>
@@ -177,10 +178,17 @@
           Oyuna Dön 🎣
         </button>
       </div>
-    </div>
+    </dialog>
   </div>
 
   <script>
+    (() => {
+    const sceneStatus = document.getElementById('scene-status');
+    if (!window.THREE) {
+      sceneStatus.textContent = 'Oyun yüklenemedi. Bağlantını kontrol edip sayfayı yenile.';
+      return;
+    }
+
     // --- DENİZ CANLILARI VERİSİ ---
     const FISH_SPECIES = [
       {
@@ -442,35 +450,54 @@
       CAUGHT: 'CAUGHT'
     };
 
+    const COLLECTION_GOALS = [
+      { target: 3, reward: 50 },
+      { target: 6, reward: 100 },
+      { target: 12, reward: 250 },
+      { target: FISH_SPECIES.length, reward: 500 }
+    ];
+    const SAVE_KEY = 'minik_balikci_save_v2';
+    const numbers = new Intl.NumberFormat('tr-TR');
+    const formatWeight = (weight) => `${numbers.format(weight)} g`;
+
     let gameState = STATE.IDLE;
-    let isPaused = false;
+    let gameReady = false;
     let score = 0;
     let caughtCount = 0;
-    let easyMode = true;
     let soundEnabled = true;
     let albumCounts = {};
+    let weightRecords = {};
     let caughtBucket = [];
+    let goalIndex = 0;
+
+    function discoveredCount() {
+      return FISH_SPECIES.filter(({ id }) => albumCounts[id] > 0).length;
+    }
 
     try {
-      const saved = localStorage.getItem('minik_balikci_save_v2');
+      const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
       if (saved) {
-        const parsed = JSON.parse(saved);
-        score = parsed.score || 0;
-        caughtCount = parsed.caughtCount || 0;
-        albumCounts = parsed.albumCounts || {};
-        caughtBucket = Array.isArray(parsed.caughtBucket) ? parsed.caughtBucket : [];
+        score = saved.score || 0;
+        caughtCount = saved.caughtCount || 0;
+        albumCounts = saved.albumCounts || {};
+        weightRecords = saved.weightRecords || {};
+        caughtBucket = Array.isArray(saved.caughtBucket) ? saved.caughtBucket.slice(-30) : [];
+        soundEnabled = saved.soundEnabled !== false;
+        goalIndex = saved.goalIndex ?? COLLECTION_GOALS.filter(({ target }) => discoveredCount() >= target).length;
       }
-    } catch (e) {}
+    } catch {
+      // Depolamaya erişilemese de oyun oynanabilir.
+    }
 
     function saveProgress() {
       try {
-        localStorage.setItem('minik_balikci_save_v2', JSON.stringify({
-          score,
-          caughtCount,
-          albumCounts,
-          caughtBucket: caughtBucket.slice(-30)
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          score, caughtCount, albumCounts, weightRecords, caughtBucket,
+          soundEnabled, goalIndex
         }));
-      } catch (e) {}
+      } catch {
+        // İlerleme bu oturumda bellekte kalır.
+      }
     }
 
     // --- SES SENTEZLEYİCİ (Web Audio API) ---
@@ -526,25 +553,24 @@
       });
     }
 
-    function playEscapeSound() {
-      playTone(392, 0.18, 'sine', 0.14, 260);
-      setTimeout(() => playTone(260, 0.26, 'sine', 0.14, 160), 150);
-    }
-
     // --- DOM ELEMANLARI ---
     const container = document.getElementById('game-container');
     const scoreVal = document.getElementById('score-val');
     const caughtVal = document.getElementById('caught-val');
     const bucketCountBadge = document.getElementById('bucket-count-badge');
     const btnAction = document.getElementById('btn-action');
-    const btnDifficulty = document.getElementById('btn-difficulty');
+    const actionHint = document.getElementById('action-hint');
+    const goalDescription = document.getElementById('goal-description');
+    const goalBar = document.getElementById('goal-bar');
+    const goalCount = document.getElementById('goal-count');
+    const goalReward = document.getElementById('goal-reward');
+    const albumProgress = document.getElementById('album-progress');
+    const filterAll = document.getElementById('filter-all');
+    const filterDiscovered = document.getElementById('filter-discovered');
     const btnSound = document.getElementById('btn-sound');
     const btnAlbum = document.getElementById('btn-album');
     const btnBucket = document.getElementById('btn-bucket');
     const biteBanner = document.getElementById('bite-banner');
-    const biteTimerBar = document.getElementById('bite-timer-bar');
-    const biteTimerText = document.getElementById('bite-timer-text');
-    const statusToast = document.getElementById('status-toast');
     const catchModal = document.getElementById('catch-modal');
     const btnContinue = document.getElementById('btn-continue');
     const albumModal = document.getElementById('album-modal');
@@ -559,15 +585,17 @@
 
     // --- THREE.JS SAHNE KURULUMU ---
     let scene, camera, renderer;
-    let waterMesh, waterGeo, waterBaseY, causticsTex, waterTex;
-    let wormSegments = [];
+    let waterGeo, causticsTex, waterTex, splashPoints;
+    const wormSegments = [];
+    let baitGroup, hookGroup;
     let dockGroup, rodGroup, bucketGroup, rodTipPos = new THREE.Vector3();
     let rodSegments = [], rodTipNode = null;
     let rodBaseRot = 0, rodFlex = 0, rodFlexVel = 0, rodSway = 0, rodSwayVel = 0;
     let bobberGroup, fishingLine;
     let fishList = [];
     let ripples = [];
-    let lilyPads = [];
+    const droplets = [];
+    const MAX_DROPLETS = 64;
     let bucketBounce = 0;
 
     let castTargetPos = new THREE.Vector3(0, 0, 0);
@@ -575,39 +603,101 @@
     let waitTimer = 0;
     let waitDuration = 2.5;
     let bitingFish = null;
-    let biteTimer = 0;
-    let biteMaxDuration = 4.5;
+    let biteAge = 0;
+    const HOOK_DEPTH = 1.1;
+    const NIBBLE_DURATION = 0.46;
+    let nibbleTime = 0;
+    let biteTension = 0;
+    let biteWakeTime = 0;
+    const biteDirection = new THREE.Vector3();
+    const biteOrigin = new THREE.Vector3();
+    const mouthOffset = new THREE.Vector3();
+    const REEL_DURATION = 2.5;
+    const REEL_LIFT_START = 0.42;
+    const REEL_LIFT_END = 0.86;
     let reelProgress = 0;
+    let reelResistance = 0;
     let reelStartX = 0;
+    let reelStartY = 0;
     let reelStartZ = 0;
     let reelStruggleDir = 1;
+    let reelLiftYaw = 0;
+    const reelLiftOrigin = new THREE.Vector3();
     let biteDragX = 0;
     let biteDragZ = 0;
     let caughtFishObj = null;
-    let toastTimeout = null;
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     const waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const pondCameraPosition = new THREE.Vector3();
+    const pondCameraTarget = new THREE.Vector3(0, 0.55, 2.35);
+    const reelCameraPosition = new THREE.Vector3();
+    const reelCameraTarget = new THREE.Vector3();
+    const reelCameraDirection = new THREE.Vector3(0.8, 0.39, 0.6).normalize();
+    const reelCameraRight = new THREE.Vector3(0, 1, 0).cross(reelCameraDirection).normalize();
+    const reelCameraUp = new THREE.Vector3().crossVectors(reelCameraDirection, reelCameraRight);
+    const reelCameraOffset = new THREE.Vector3();
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    function updatePondFraming() {
+      const portraitZoom = 1 + Math.max(0, 0.85 - camera.aspect) * 1.05;
+      pondCameraPosition.set(11, 9.2, 12.5).multiplyScalar(portraitZoom).add(pondCameraTarget);
+    }
+
+    function resetPondCamera() {
+      camera.position.copy(pondCameraPosition);
+      camera.lookAt(pondCameraTarget);
+      camera.updateMatrixWorld();
+    }
+
+    function updateReelCamera(fish) {
+      if (reducedMotion.matches) {
+        resetPondCamera();
+        return;
+      }
+
+      reelCameraTarget.copy(rodGroup.position).lerp(bobberGroup.position, 0.5);
+      reelCameraTarget.y = (Math.min(rodGroup.position.y, fish.mesh.position.y) + rodTipPos.y) * 0.5;
+      const verticalSlope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      let distance = 9.5;
+
+      // Kadrajda hem kamışın tamamına hem de yakalanan canlıya yer aç.
+      for (const [point, margin] of [
+        [rodGroup.position, 0.55], [rodTipPos, 0.35],
+        [fish.mesh.position, 0.55 + fish.species.scale * 0.75]
+      ]) {
+        reelCameraOffset.subVectors(point, reelCameraTarget);
+        const horizontal = (Math.abs(reelCameraOffset.dot(reelCameraRight)) + margin) / (verticalSlope * camera.aspect * 0.86);
+        const vertical = (Math.abs(reelCameraOffset.dot(reelCameraUp)) + margin) / (verticalSlope * 0.75);
+        distance = Math.max(distance, reelCameraOffset.dot(reelCameraDirection) + Math.max(horizontal, vertical));
+      }
+
+      const blend = THREE.MathUtils.smoothstep(reelProgress, 0, 0.35);
+      reelCameraPosition.copy(reelCameraTarget).addScaledVector(reelCameraDirection, distance);
+      camera.position.lerpVectors(pondCameraPosition, reelCameraPosition, blend);
+      camera.lookAt(reelCameraOffset.lerpVectors(pondCameraTarget, reelCameraTarget, blend));
+    }
 
     function initThree() {
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x87ceeb);
-      scene.fog = new THREE.FogExp2(0x87ceeb, 0.012);
+      scene.background = new THREE.Color(0x9ed9dd);
+      scene.fog = new THREE.Fog(0x9ed9dd, 15, 76);
 
       const width = container.clientWidth || window.innerWidth;
       const height = container.clientHeight || window.innerHeight;
 
-      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-      camera.position.set(0, 17.5, 11.5);
-      camera.lookAt(0, -0.2, 0.8);
+      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 155);
+      updatePondFraming();
+      resetPondCamera();
 
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       renderer.setSize(width, height);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      container.insertBefore(renderer.domElement, container.firstChild);
+      renderer.domElement.setAttribute('aria-hidden', 'true');
+      container.prepend(renderer.domElement);
 
       const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x0284c7, 0.52);
       scene.add(hemiLight);
@@ -693,8 +783,6 @@
       c.width = 256;
       c.height = 256;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, 256, 256);
 
       ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
       ctx.lineWidth = 3;
@@ -732,36 +820,125 @@
       return tex;
     }
 
+    function bedHeight(x, z) {
+      const depth = THREE.MathUtils.smoothstep(Math.hypot(x, z), 10, 42) * 5;
+      return -2 - depth + Math.sin(x * 0.35) * 0.08 + Math.cos(z * 0.4) * 0.08;
+    }
+
+    function waterHeight(x, z, time) {
+      return Math.sin(x * 0.55 + time * 1.6) * 0.043 + Math.cos(z * 0.65 + time * 1.3) * 0.035;
+    }
+
+    function buildPondVegetation() {
+      // Yapraklar dipten yükseldikçe incelir ve suyun akışı yönünde kıvrılır.
+      const vertices = [];
+      const indices = [];
+      for (let blade = 0; blade < 8; blade++) {
+        const angle = blade * 2.4;
+        const height = 0.68 + (blade % 4) * 0.29;
+        const first = vertices.length / 3;
+        for (let section = 0; section <= 5; section++) {
+          const t = section / 5;
+          const bend = 0.10 + t * t * (0.22 + blade * 0.024);
+          const width = (0.065 + Math.sin(t * Math.PI) * 0.055) * (1 - 0.97 * t);
+          for (const side of [-1, 1]) {
+            vertices.push(
+              Math.cos(angle) * bend + Math.sin(angle) * side * width, height * t,
+              Math.sin(angle) * bend - Math.cos(angle) * side * width
+            );
+          }
+          if (section < 5) {
+            const i = first + section * 2;
+            indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+          }
+        }
+      }
+
+      const leaves = new THREE.BufferGeometry();
+      leaves.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      leaves.setIndex(indices);
+      leaves.computeVertexNormals();
+
+      const patches = [[-7, -5, 1.2], [6.9, -5.8, 1.25], [-7.5, 2, 0.85], [7.7, 4.7, 1.1], [-4.7, 7.4, 0.8], [4.4, 8, 0.85]];
+      for (let i = 0; i < 26; i++) {
+        const angle = i * 2.4;
+        const distance = 11.5 + (i * 13 % 19) * 1.25;
+        patches.push([Math.cos(angle) * distance, Math.sin(angle) * distance, 0.8 + (i % 5) * 0.26]);
+      }
+
+      const rockShape = new THREE.IcosahedronGeometry(1, 1);
+      const rockMaterial = new THREE.MeshLambertMaterial();
+      const stones = new THREE.InstancedMesh(rockShape, rockMaterial, patches.length * 3);
+      const moss = new THREE.InstancedMesh(rockShape, rockMaterial, patches.length * 3);
+      const grasses = new THREE.InstancedMesh(leaves, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), patches.length * 2);
+      const transform = new THREE.Object3D();
+      const color = new THREE.Color();
+      patches.forEach(([x, z, scale], i) => {
+        for (let j = 0; j < 3; j++) {
+          const px = x + Math.cos(i + j * 2.4) * scale * j * 0.65;
+          const pz = z + Math.sin(i + j * 2.4) * scale * j * 0.65;
+          const size = scale * (1 - j * 0.25);
+          const bottom = bedHeight(px, pz);
+          const slot = i * 3 + j;
+          transform.position.set(px, bottom + size * 0.18, pz);
+          transform.scale.set(size * 1.22, size * 0.58, size * 0.86);
+          transform.rotation.set(j * 0.12, i * 1.4 + j, j * 0.1);
+          transform.updateMatrix();
+          stones.setMatrixAt(slot, transform.matrix);
+          stones.setColorAt(slot, color.setHex([0x6e807c, 0x6a7776, 0x8a8874][(i + j) % 3]));
+
+          transform.position.y += size * 0.38;
+          transform.scale.multiplyScalar(0.77);
+          transform.scale.y *= 0.55;
+          transform.updateMatrix();
+          moss.setMatrixAt(slot, transform.matrix);
+          moss.setColorAt(slot, color.setHex([0x5f8a48, 0x427855, 0x789750][(i + j) % 3]));
+        }
+
+        for (let j = 0; j < 2; j++) {
+          const px = x + (j ? 1.25 : -0.8) * scale;
+          const pz = z + (j ? 0.3 : -0.85) * scale;
+          transform.rotation.set(0, i + j * 2.4, 0);
+          transform.position.set(px, bedHeight(px, pz), pz);
+          transform.scale.setScalar(scale * (j ? 0.95 : 1.15));
+          transform.updateMatrix();
+          grasses.setMatrixAt(i * 2 + j, transform.matrix);
+          grasses.setColorAt(i * 2 + j, color.setHex(j ? 0x446b37 : 0x66914a));
+        }
+      });
+      stones.receiveShadow = true;
+      scene.add(stones, moss, grasses);
+    }
+
     function buildEnvironment() {
-      // Dalgalı ve dokulu doğal deniz kumu tabanı
+      const size = 220;
       const sandTex = createSandTexture();
-      const bedGeo = new THREE.PlaneGeometry(60, 44, 48, 36);
+      sandTex.repeat.set(size / 15, size / 11);
+      const bedGeo = new THREE.PlaneGeometry(size, size, 88, 88);
       bedGeo.rotateX(-Math.PI / 2);
       const bedPos = bedGeo.attributes.position;
       for (let i = 0; i < bedPos.count; i++) {
         const bx = bedPos.getX(i);
         const bz = bedPos.getZ(i);
-        bedPos.setY(i, Math.sin(bx * 0.35) * 0.08 + Math.cos(bz * 0.4) * 0.08);
+        bedPos.setY(i, bedHeight(bx, bz));
       }
       bedGeo.computeVertexNormals();
-      const bedMat = new THREE.MeshLambertMaterial({ map: sandTex });
+      const bedMat = new THREE.MeshLambertMaterial({ map: sandTex, color: 0xc8d8bb });
       const bed = new THREE.Mesh(bedGeo, bedMat);
-      bed.position.y = -1.6;
       bed.receiveShadow = true;
       scene.add(bed);
 
       // Güneş ışığı su altı yansıması (caustics)
       causticsTex = createCausticsTexture();
+      causticsTex.repeat.set(size / 12, size / 11);
       const causticsMat = new THREE.MeshBasicMaterial({
         map: causticsTex,
         transparent: true,
-        opacity: 0.14,
-        blending: THREE.AdditiveBlending,
+        opacity: 0.22,
         depthWrite: false
       });
-      const causticsMesh = new THREE.Mesh(new THREE.PlaneGeometry(58, 42), causticsMat);
-      causticsMesh.rotation.x = -Math.PI / 2;
-      causticsMesh.position.y = -1.48;
+      const causticsMesh = new THREE.Mesh(bedGeo, causticsMat);
+      causticsMesh.position.y = 0.068;
       scene.add(causticsMesh);
 
       // Pürüzsüz deniz taşları ve deniz kabukları (huniler kaldırıldı)
@@ -770,58 +947,43 @@
       for (let i = 0; i < 16; i++) {
         const pMat = new THREE.MeshLambertMaterial({ color: pebbleColors[i % pebbleColors.length] });
         const pebble = new THREE.Mesh(pebbleGeo, pMat);
-        pebble.position.set((Math.random() - 0.5) * 16, -1.5, (Math.random() - 0.5) * 11 - 1);
+        const x = (Math.random() - 0.5) * 16;
+        const z = (Math.random() - 0.5) * 11 - 1;
+        pebble.position.set(x, bedHeight(x, z) + 0.1, z);
         pebble.scale.set(0.8 + Math.random() * 0.8, 0.35 + Math.random() * 0.25, 0.7 + Math.random() * 0.7);
         pebble.rotation.y = Math.random() * Math.PI;
         scene.add(pebble);
       }
 
-      // Şeffaf, gerçekçi parıltılı deniz yüzeyi
+      buildPondVegetation();
+
       waterTex = createWaterTexture();
-      waterGeo = new THREE.PlaneGeometry(58, 42, 40, 32);
+      waterTex.repeat.set(size / 13, size / 13);
+      waterGeo = new THREE.PlaneGeometry(size, size, 64, 64);
       waterGeo.rotateX(-Math.PI / 2);
-      const posAttr = waterGeo.attributes.position;
-      waterBaseY = new Float32Array(posAttr.count);
-      for (let i = 0; i < posAttr.count; i++) {
-        waterBaseY[i] = posAttr.getY(i);
-      }
       const waterMat = new THREE.MeshPhongMaterial({
         map: waterTex,
-        color: 0x06b6d4,
+        color: 0x42b8bd,
         specular: 0xe0f2fe,
         emissive: 0x0284c7,
         emissiveIntensity: 0.04,
         shininess: 160,
         transparent: true,
-        opacity: 0.18,
+        opacity: 0.40,
         depthWrite: false
       });
-      waterMesh = new THREE.Mesh(waterGeo, waterMat);
-      waterMesh.position.y = 0;
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       scene.add(waterMesh);
 
-      const padPositions = [
-        [-6.5, -3.5], [-7.8, -2.0], [6.8, -3.2], [7.9, -1.5], [-6.8, 3.2], [6.5, 3.5]
-      ];
-      padPositions.forEach(([px, pz], idx) => {
-        const padGroup = new THREE.Group();
-        const padGeo = new THREE.CylinderGeometry(0.75, 0.75, 0.06, 16, 1, false, 0.2, Math.PI * 1.85);
-        const padMat = new THREE.MeshLambertMaterial({ color: 0x4ade80 });
-        const pad = new THREE.Mesh(padGeo, padMat);
-        pad.rotation.y = Math.random() * Math.PI * 2;
-        padGroup.add(pad);
+      const splashGeo = new THREE.BufferGeometry();
+      splashGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_DROPLETS * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      splashGeo.setDrawRange(0, 0);
+      splashPoints = new THREE.Points(splashGeo, new THREE.PointsMaterial({
+        color: 0xd8f6f1, size: 0.09, transparent: true, opacity: 0.86, depthWrite: false
+      }));
+      splashPoints.frustumCulled = false;
+      scene.add(splashPoints);
 
-        if (idx % 2 === 0) {
-          const flowerGeo = new THREE.DodecahedronGeometry(0.22, 0);
-          const flowerMat = new THREE.MeshLambertMaterial({ color: idx === 0 ? 0xf472b6 : 0xfef08a });
-          const flower = new THREE.Mesh(flowerGeo, flowerMat);
-          flower.position.y = 0.14;
-          padGroup.add(flower);
-        }
-        padGroup.position.set(px, 0.04, pz);
-        scene.add(padGroup);
-        lilyPads.push(padGroup);
-      });
     }
 
     function buildDockRodAndBucket() {
@@ -934,20 +1096,24 @@
 
       // Şamandıra ile kanca arasında belirgin boşluk sağlayan su altı misinası
       const dropLine = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.012, 0.012, 0.95, 6),
+        new THREE.CylinderGeometry(0.012, 0.012, 0.8, 6),
         new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.85 })
       );
-      dropLine.position.y = -0.62;
+      dropLine.position.y = -0.54;
 
-      const hook = new THREE.Mesh(
-        new THREE.TorusGeometry(0.08, 0.016, 6, 12, Math.PI * 1.35),
-        new THREE.MeshPhongMaterial({ color: 0xcbd5e1, shininess: 100 })
-      );
-      hook.position.set(0.05, -1.12, 0);
-      hook.rotation.z = Math.PI * 0.9;
+      hookGroup = new THREE.Group();
+      hookGroup.position.y = -HOOK_DEPTH;
+      const metal = new THREE.MeshPhongMaterial({ color: 0xe8edf2, shininess: 100 });
+      const hookCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.16, 0),
+        new THREE.Vector3(0.10, -0.06, 0),
+        new THREE.Vector3(0.055, -0.13, 0),
+        new THREE.Vector3(-0.018, -0.11, 0),
+        new THREE.Vector3(0, 0, 0)
+      ]);
+      hookGroup.add(new THREE.Mesh(new THREE.TubeGeometry(hookCurve, 20, 0.015, 6, false), metal));
 
-      // Pembe kıvrımlı 3B solucan
-      wormSegments = [];
+      baitGroup = new THREE.Group();
       const wormMat = new THREE.MeshPhongMaterial({ color: 0xfb7185, shininess: 60 });
       const wormRingMat = new THREE.MeshPhongMaterial({ color: 0xf43f5e, shininess: 50 });
       for (let i = 0; i < 6; i++) {
@@ -956,20 +1122,19 @@
           i % 2 === 0 ? wormMat : wormRingMat
         );
         seg.position.set(0.04 + i * 0.045, -1.16 - Math.sin(i * 0.8) * 0.04, 0);
-        bobberGroup.add(seg);
+        baitGroup.add(seg);
         wormSegments.push({ mesh: seg, baseIdx: i });
       }
 
-      bobberGroup.add(topHalf, bottomHalf, pin, dropLine, hook);
+      bobberGroup.add(topHalf, bottomHalf, pin, dropLine, hookGroup, baitGroup);
       bobberGroup.visible = false;
       scene.add(bobberGroup);
 
-      const lineGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0.8, 2.2, 4.5),
-        new THREE.Vector3(0, 0, 0)
-      ]);
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(17 * 3), 3).setUsage(THREE.DynamicDrawUsage));
       const lineMat = new THREE.LineBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.85 });
       fishingLine = new THREE.Line(lineGeo, lineMat);
+      fishingLine.frustumCulled = false;
       fishingLine.visible = false;
       scene.add(fishingLine);
     }
@@ -1239,6 +1404,7 @@
           bodyGeo.scale(0.82, 0.72, 1.58);
         }
         const body = new THREE.Mesh(bodyGeo, mainMat);
+        body.name = 'FishBody';
         body.castShadow = true;
         group.add(body);
 
@@ -1325,15 +1491,15 @@
       return { group, animParts };
     }
 
-    function animateCreatureParts(animParts, species, elapsed, dt, speedMult = 1) {
+    function animateCreatureParts(animParts, species, elapsed, dt, speedMult = 1, hooked = false) {
       if (!animParts) return;
       const t = elapsed * speedMult;
       animParts.forEach((part) => {
         if (part.kind === 'swimBody') {
           // Gerçek balık S-kıvrımı: kuyruk vuruşuyla uyumlu gövde salınımı
           const beat = species.type === 'puffer' ? 11 : 7.5;
-          part.mesh.rotation.y = Math.sin(t * beat) * (species.type === 'puffer' ? 0.08 : 0.16);
-          part.mesh.rotation.z = Math.cos(t * beat) * 0.05;
+          part.mesh.rotation.y = hooked ? 0 : Math.sin(t * beat) * (species.type === 'puffer' ? 0.08 : 0.16);
+          part.mesh.rotation.z = hooked ? 0 : Math.cos(t * beat) * 0.05;
         } else if (part.kind === 'squidBody') {
           // Kalamar jet itişi: atılım anında gövde incelip uzar, sonra süzülür
           const jet = Math.max(0, Math.sin(elapsed * 2.2));
@@ -1418,6 +1584,8 @@
                 f.mesh = group;
                 f.animParts = animParts;
                 f.usesBlender = true;
+                f.collider = creatureCollider(group);
+                f.mouth = creatureMouth(group, sp);
                 f.mesh.position.copy(f.pos);
                 f.mesh.rotation.y = f.angle;
                 scene.add(f.mesh);
@@ -1467,33 +1635,150 @@
       );
     }
 
+    function creatureCollider(mesh) {
+      const bounds = new THREE.Box3().setFromObject(mesh);
+      const size = bounds.getSize(new THREE.Vector3());
+      return {
+        center: bounds.getCenter(new THREE.Vector3()),
+        width: size.x * 0.5 + size.z * 0.085 + 0.035,
+        height: size.y * 0.5 + 0.045,
+        length: size.z * 0.53 + 0.035,
+        right: new THREE.Vector2(),
+        forward: new THREE.Vector2(),
+        x: 0, z: 0, y: 0, vertical: 0, mass: 1
+      };
+    }
+
+    function creatureMouth(mesh, species) {
+      const body = mesh.getObjectByName('FishBody');
+      const reach = body ? new THREE.Box3().setFromObject(body).max.z + 0.012 : species.scale * 0.16;
+      return new THREE.Vector3(0, -0.025 * species.scale, reach);
+    }
+
+    function projectedCreatureRadius(collider, axis) {
+      return Math.abs(axis.dot(collider.right)) * collider.width +
+        Math.abs(axis.dot(collider.forward)) * collider.length;
+    }
+
+    function separateCreatures(creatures, boundary = Infinity) {
+      for (const creature of creatures) {
+        const { collider, mesh } = creature;
+        const sin = Math.sin(mesh.rotation.y);
+        const cos = Math.cos(mesh.rotation.y);
+        collider.right.set(cos, -sin);
+        collider.forward.set(sin, cos);
+        collider.x = mesh.position.x + cos * collider.center.x + sin * collider.center.z;
+        collider.z = mesh.position.z - sin * collider.center.x + cos * collider.center.z;
+        collider.y = mesh.position.y + collider.center.y;
+        collider.vertical = collider.height + Math.abs(Math.sin(mesh.rotation.x)) * collider.length;
+        collider.mass = creature.state === 'CAUGHT' || creature.state === 'BITE' ? 0 :
+          creature.state === 'APPROACH' || creature.state === 'NIBBLE' ? 0.35 : 1;
+      }
+
+      // Her gövdenin yönüne göre dört eksende örtüşmeyi ölçüp en kısa yönde ayır.
+      for (let pass = 0; pass < 9; pass++) {
+        let changed = false;
+        for (let i = 0; i < creatures.length; i++) {
+          const a = creatures[i].collider;
+          for (let j = i + 1; j < creatures.length; j++) {
+            const b = creatures[j].collider;
+            const total = a.mass + b.mass;
+            if (!total || Math.abs(b.y - a.y) >= a.vertical + b.vertical) continue;
+            const dx = b.x - a.x;
+            const dz = b.z - a.z;
+            if (Math.abs(dx) > a.width + a.length + b.width + b.length ||
+                Math.abs(dz) > a.width + a.length + b.width + b.length) continue;
+
+            let depth = Infinity;
+            let pushX = 0;
+            let pushZ = 0;
+            for (let side = 0; side < 4; side++) {
+              const axis = side === 0 ? a.right : side === 1 ? a.forward : side === 2 ? b.right : b.forward;
+              const centerGap = dx * axis.x + dz * axis.y;
+              const overlap = projectedCreatureRadius(a, axis) + projectedCreatureRadius(b, axis) - Math.abs(centerGap);
+              if (overlap <= 0) {
+                depth = 0;
+                break;
+              }
+              if (overlap < depth) {
+                depth = overlap;
+                const sign = centerGap < 0 ? -1 : 1;
+                pushX = axis.x * sign;
+                pushZ = axis.y * sign;
+              }
+            }
+            if (depth === 0) continue;
+            const shift = (depth + 0.008) / total;
+            a.x -= pushX * shift * a.mass;
+            a.z -= pushZ * shift * a.mass;
+            b.x += pushX * shift * b.mass;
+            b.z += pushZ * shift * b.mass;
+            changed = true;
+          }
+          const limit = Math.max(0.12, boundary - Math.hypot(a.width, a.length));
+          const distance = Math.hypot(a.x, a.z);
+          if (distance > limit) {
+            a.x *= limit / distance;
+            a.z *= limit / distance;
+            changed = true;
+          }
+        }
+        if (!changed) break;
+      }
+
+      for (const { collider, mesh, pos } of creatures) {
+        if (!collider.mass) continue;
+        mesh.position.x = collider.x - collider.right.x * collider.center.x - collider.forward.x * collider.center.z;
+        mesh.position.z = collider.z - collider.right.y * collider.center.x - collider.forward.y * collider.center.z;
+        if (pos) {
+          pos.x = mesh.position.x;
+          pos.z = mesh.position.z;
+        }
+      }
+    }
+
+    function chooseSwimTarget(fish, point) {
+      fish.swimAngle += (0.39 + Math.random() * 0.61) * Math.PI;
+      const radius = fish.swimOutward ? 0.69 + Math.random() * 0.31 : 0.26 + Math.random() * 0.38;
+      fish.swimOutward = !fish.swimOutward;
+      const x = Math.cos(fish.swimAngle) * 12.5 * radius;
+      let z = Math.sin(fish.swimAngle) * 10 * radius - 1.55;
+      if (Math.abs(x) < 3.8 && z > 5.2) z = 5.2;
+      const bottomDweller = fish.species.type === 'octopus' || fish.species.type === 'starfish';
+      const depth = bottomDweller ? -1.26 - radius * 0.38 : -0.43 - Math.random() * 0.67;
+      point.set(x, Math.max(bedHeight(x, z) + 0.46, depth), z);
+      fish.swimTime = 18 + Math.random() * 8;
+    }
+
     function createFishMesh(species) {
       const { group, animParts } = buildCreatureGeometry(species);
-      return {
+      const fish = {
         mesh: group,
         animParts,
         species,
-        pos: new THREE.Vector3(
-          (Math.random() - 0.5) * 11,
-          -0.55 - Math.random() * 0.35,
-          (Math.random() - 0.5) * 7.5 - 0.5
-        ),
-        target: new THREE.Vector3(
-          (Math.random() - 0.5) * 11,
-          -0.6,
-          (Math.random() - 0.5) * 7.5 - 0.5
-        ),
-        angle: Math.random() * Math.PI * 2,
+        pos: new THREE.Vector3(),
+        target: new THREE.Vector3(),
+        angle: 0,
+        swimAngle: Math.random() * Math.PI * 2,
+        swimOutward: Math.random() > 0.5,
         swimPhase: Math.random() * Math.PI * 2,
+        collider: creatureCollider(group),
+        mouth: creatureMouth(group, species),
+        usesBlender: Boolean(blenderModelCache[species.id]),
         state: 'ROAM'
       };
+      chooseSwimTarget(fish, fish.pos);
+      chooseSwimTarget(fish, fish.target);
+      fish.angle = Math.atan2(fish.target.x - fish.pos.x, fish.target.z - fish.pos.z);
+      group.position.copy(fish.pos);
+      group.rotation.y = fish.angle;
+      return fish;
     }
 
     function spawnInitialFish() {
       for (let i = 0; i < 15; i++) {
         const sp = FISH_SPECIES[Math.floor(Math.random() * FISH_SPECIES.length)];
         const fish = createFishMesh(sp);
-        fish.mesh.position.copy(fish.pos);
         scene.add(fish.mesh);
         fishList.push(fish);
       }
@@ -1506,9 +1791,6 @@
 
       const sp = FISH_SPECIES[Math.floor(Math.random() * FISH_SPECIES.length)];
       const newFish = createFishMesh(sp);
-      const side = Math.random() > 0.5 ? 1 : -1;
-      newFish.pos.set(side * 9.5, -0.6, (Math.random() - 0.5) * 7);
-      newFish.mesh.position.copy(newFish.pos);
       scene.add(newFish.mesh);
       fishList.push(newFish);
     }
@@ -1528,43 +1810,100 @@
       ripples.push({ mesh: ring, age: 0, maxAge: 0.9, maxRadius });
     }
 
-    // --- OYUN AKIŞI KONTROLLERİ ---
-    function showToast(msg, duration = 2200) {
-      statusToast.textContent = msg;
-      statusToast.classList.remove('hidden');
-      clearTimeout(toastTimeout);
-      toastTimeout = setTimeout(() => {
-        statusToast.classList.add('hidden');
-      }, duration);
-    }
-
-    function updateHUD() {
-      scoreVal.textContent = score;
-      caughtVal.textContent = caughtCount;
-      bucketCountBadge.textContent = caughtBucket.length;
-    }
-
-    function setActionButton(mode) {
-      btnAction.classList.remove(
-        'from-sky-400', 'to-blue-600', 'hover:from-sky-300', 'hover:to-blue-500',
-        'from-amber-400', 'to-orange-500', 'hover:from-amber-300', 'hover:to-orange-400',
-        'from-rose-500', 'to-red-600', 'hover:from-rose-400', 'hover:to-red-500',
-        'animate-bite'
-      );
-      if (mode === 'CAST') {
-        btnAction.textContent = '🎣 OLTA AT!';
-        btnAction.classList.add('from-sky-400', 'to-blue-600', 'hover:from-sky-300', 'hover:to-blue-500');
-      } else if (mode === 'WAIT') {
-        btnAction.textContent = '⏳ Bekleniyor...';
-        btnAction.classList.add('from-amber-400', 'to-orange-500', 'hover:from-amber-300', 'hover:to-orange-400');
-      } else if (mode === 'BITE') {
-        btnAction.textContent = '⬆️ OLTAYI ÇEK!';
-        btnAction.classList.add('from-rose-500', 'to-red-600', 'hover:from-rose-400', 'hover:to-red-500', 'animate-bite');
+    function spawnSplash(x, z, strength) {
+      spawnRipple(x, z, 1.4 * strength, 0xd8f6f1);
+      for (let i = 0; i < Math.round(13 * strength) && droplets.length < MAX_DROPLETS; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (0.5 + Math.random() * 1.35) * strength;
+        droplets.push({
+          x, y: 0.06, z,
+          vx: Math.cos(angle) * speed, vy: (1.1 + Math.random() * 2.3) * strength,
+          vz: Math.sin(angle) * speed
+        });
       }
     }
 
+    function updateSplash(dt) {
+      if (!droplets.length && !splashPoints.geometry.drawRange.count) return;
+      const positions = splashPoints.geometry.attributes.position;
+      let visible = 0;
+      for (let i = droplets.length - 1; i >= 0; i--) {
+        const drop = droplets[i];
+        drop.vy -= 9.8 * dt;
+        drop.x += drop.vx * dt;
+        drop.y += drop.vy * dt;
+        drop.z += drop.vz * dt;
+        if (drop.y < 0) {
+          droplets.splice(i, 1);
+        } else {
+          positions.setXYZ(visible++, drop.x, drop.y, drop.z);
+        }
+      }
+      positions.needsUpdate = true;
+      splashPoints.geometry.setDrawRange(0, visible);
+    }
+
+    function setHookedFishPose(fish, yaw, pitch) {
+      fish.angle = yaw;
+      fish.mesh.rotation.set(pitch, yaw, 0, 'YXZ');
+      mouthOffset.copy(fish.mouth).applyEuler(fish.mesh.rotation);
+      fish.pos.copy(bobberGroup.position).setY(bobberGroup.position.y - HOOK_DEPTH).sub(mouthOffset);
+      fish.mesh.position.copy(fish.pos);
+      hookGroup.rotation.y = yaw - Math.PI / 2;
+    }
+
+    function beginBite(fish) {
+      fish.state = 'BITE';
+      gameState = STATE.BITING;
+      baitGroup.visible = false;
+      biteAge = 0;
+      biteOrigin.copy(bobberGroup.position);
+      biteWakeTime = 0;
+      biteTension = 1;
+      rodFlexVel -= 0.75;
+      const dragSpeed = 0.85;
+      biteDragX = biteDirection.x * dragSpeed;
+      biteDragZ = biteDirection.z * dragSpeed;
+      setHookedFishPose(fish, Math.atan2(biteDragX, biteDragZ), -0.14);
+      biteBanner.classList.remove('hidden');
+      setActionButton('BITE');
+      playBiteSound();
+      spawnSplash(bobberGroup.position.x, bobberGroup.position.z, 0.9);
+    }
+
+    // --- OYUN AKIŞI KONTROLLERİ ---
+    function updateHUD() {
+      const discovered = discoveredCount();
+      const goal = COLLECTION_GOALS[goalIndex];
+      const target = goal?.target ?? FISH_SPECIES.length;
+      scoreVal.textContent = numbers.format(score);
+      caughtVal.textContent = numbers.format(caughtCount);
+      bucketCountBadge.textContent = caughtBucket.length;
+      goalDescription.textContent = goal ? `${target} farklı tür keşfet` : 'Tüm türleri keşfettin!';
+      goalBar.max = target;
+      goalBar.value = discovered;
+      goalCount.textContent = `${discovered} / ${target}`;
+      goalReward.textContent = goal ? `Ödül +${goal.reward} puan` : 'Tüm koleksiyon ödülleri alındı';
+    }
+
+    const ACTION_LABELS = {
+      CAST: ['🎣 OLTA AT!', 'Yem hareket edince oltayı çek.'],
+      CASTING: ['Olta atılıyor…', 'Şamandıra suya iniyor.'],
+      WAIT: ['⏳ Balık bekleniyor…', 'Balık gelince oltayı çek.'],
+      BITE: ['⬆️ OLTAYI ÇEK!', 'Balık geldi! Oltayı çek.'],
+      REEL: ['Balık geliyor…', 'Balık sudan çıkıyor.']
+    };
+
+    function setActionButton(mode) {
+      const [label, hint] = ACTION_LABELS[mode];
+      btnAction.textContent = label;
+      btnAction.dataset.mode = mode;
+      btnAction.disabled = mode === 'CASTING' || mode === 'WAIT' || mode === 'REEL';
+      actionHint.textContent = hint;
+    }
+
     function startCast(targetX = null, targetZ = null) {
-      if (gameState !== STATE.IDLE) return;
+      if (!gameReady || gameState !== STATE.IDLE) return;
       ensureAudio();
       playCastSound();
 
@@ -1577,72 +1916,84 @@
       rodFlexVel = 3.8;
       rodSwayVel = (tx - 0.8) * 0.45;
       gameState = STATE.CASTING;
+      baitGroup.visible = true;
+      hookGroup.rotation.y = 0;
       bobberGroup.visible = true;
       fishingLine.visible = true;
-      setActionButton('WAIT');
+      setActionButton('CASTING');
     }
 
     function pullRod() {
-      if (gameState === STATE.BITING && bitingFish) {
-        biteBanner.classList.add('hidden');
-        gameState = STATE.REELING;
-        reelProgress = 0;
-        reelStartX = bobberGroup.position.x;
-        reelStartZ = bobberGroup.position.z;
-        reelStruggleDir = Math.random() > 0.5 ? 1 : -1;
-        caughtFishObj = bitingFish;
-        rodFlexVel = -2.2;
-        playSplashSound();
-        caughtFishObj.state = 'CAUGHT';
-        bitingFish = null;
-        playCatchFanfare();
-        spawnRipple(bobberGroup.position.x, bobberGroup.position.z, 2.2, 0xfef08a);
-      } else if (gameState === STATE.WAITING) {
-        resetToIdle('Henüz bir şey gelmedi! Tekrar olta at 🎣');
-      }
+      if (gameState !== STATE.BITING || !bitingFish) return;
+
+      biteBanner.classList.add('hidden');
+      gameState = STATE.REELING;
+      setActionButton('REEL');
+      reelProgress = 0;
+      reelResistance = 0;
+      reelStartX = bobberGroup.position.x;
+      reelStartY = bobberGroup.position.y;
+      reelStartZ = bobberGroup.position.z;
+      reelStruggleDir = Math.random() > 0.5 ? 1 : -1;
+      reelLiftOrigin.copy(bobberGroup.position);
+      caughtFishObj = bitingFish;
+      reelLiftYaw = caughtFishObj.angle;
+      rodFlexVel = -2.2;
+      playSplashSound();
+      caughtFishObj.state = 'CAUGHT';
+      bitingFish = null;
+      spawnSplash(bobberGroup.position.x, bobberGroup.position.z, 0.72);
     }
 
-    function resetToIdle(toastMsg = null) {
+    function resetToIdle() {
       gameState = STATE.IDLE;
+      resetPondCamera();
       bobberGroup.visible = false;
       fishingLine.visible = false;
       biteBanner.classList.add('hidden');
-      if (bitingFish) {
-        bitingFish.state = 'FLEE';
-        const fleeAngle = Math.random() * Math.PI * 2;
-        bitingFish.target.set(
-          Math.cos(fleeAngle) * 11,
-          -0.6 - Math.random() * 0.25,
-          Math.sin(fleeAngle) * 8.5
-        );
-        bitingFish = null;
-      }
       setActionButton('CAST');
-      if (toastMsg) showToast(toastMsg);
     }
 
     function onFishCaughtComplete() {
       gameState = STATE.CAUGHT;
+      playCatchFanfare();
       const sp = caughtFishObj.species;
       const weight = Math.round((150 + Math.random() * 450) * sp.scale);
+
+      const firstDiscovery = !albumCounts[sp.id];
+      const newRecord = weight > (weightRecords[sp.id] || 0);
+      if (newRecord) weightRecords[sp.id] = weight;
 
       score += sp.points;
       caughtCount += 1;
       albumCounts[sp.id] = (albumCounts[sp.id] || 0) + 1;
-      caughtBucket.push(sp.id);
-      bucketBounce = 1.0;
+      caughtBucket = [...caughtBucket, sp.id].slice(-30);
+
+      const goal = COLLECTION_GOALS[goalIndex];
+      const goalBonus = goal && discoveredCount() >= goal.target ? goal.reward : 0;
+      if (goalBonus) {
+        score += goalBonus;
+        goalIndex += 1;
+      }
+
+      bucketBounce = 1;
       updateHUD();
       saveProgress();
 
       document.getElementById('catch-emoji').textContent = sp.emoji;
       document.getElementById('catch-name').textContent = sp.name;
       document.getElementById('catch-desc').textContent = sp.desc;
-      document.getElementById('catch-weight').textContent = `${weight} g`;
+      document.getElementById('catch-weight').textContent = formatWeight(weight);
       document.getElementById('catch-points').textContent = `+${sp.points} ⭐`;
-      catchModal.classList.remove('hidden');
+      const achievement = document.getElementById('catch-achievement');
+      achievement.textContent = firstDiscovery ? 'Yeni tür!' : newRecord ? 'Tür ağırlık rekoru!' : 'Harika yakalama!';
+      const bonus = document.getElementById('catch-bonus');
+      bonus.textContent = goalBonus ? `Hedef ödülü: +${goalBonus} puan` : '';
+      bonus.hidden = !goalBonus;
+      catchModal.showModal();
 
-      if (typeof confetti === 'function') {
-        confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
+      if ((firstDiscovery || goalBonus) && typeof confetti === 'function') {
+        confetti({ particleCount: 65, spread: 65, origin: { y: 0.57 }, disableForReducedMotion: true, zIndex: 1 });
       }
 
       respawnFish(caughtFishObj);
@@ -1650,14 +2001,14 @@
     }
 
     function onCanvasPointerDown(e) {
-      if (!catchModal.classList.contains('hidden') || !albumModal.classList.contains('hidden') || !bucketModal.classList.contains('hidden')) return;
+      if (!e.isPrimary || e.button !== 0) return;
 
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      if (bucketGroup) {
+      if (bucketGroup && gameState === STATE.IDLE) {
         const bucketHits = raycaster.intersectObjects(bucketGroup.children, true);
         if (bucketHits.length > 0) {
           openBucketModal();
@@ -1672,7 +2023,7 @@
         } else {
           startCast();
         }
-      } else if (gameState === STATE.BITING || gameState === STATE.WAITING) {
+      } else if (gameState === STATE.BITING) {
         pullRod();
       }
     }
@@ -1682,35 +2033,33 @@
     let bCreatures = [];
 
     function openBucketModal() {
-      isPaused = true;
-      bucketModal.classList.remove('hidden');
       renderBucketSummary();
-
-      if (caughtBucket.length === 0) {
-        bucketEmptyMsg.classList.remove('hidden');
-        bucketCanvasWrap.classList.add('hidden');
-        return;
+      const empty = caughtBucket.length === 0;
+      bucketEmptyMsg.classList.toggle('hidden', !empty);
+      bucketCanvasWrap.classList.toggle('hidden', empty || !gameReady);
+      bucketModal.showModal();
+      if (!empty && gameReady) {
+        try {
+          initBucket3D();
+        } catch {
+          disposeBucketView();
+          bucketCanvasWrap.classList.add('hidden');
+        }
       }
-
-      bucketEmptyMsg.classList.add('hidden');
-      bucketCanvasWrap.classList.remove('hidden');
-      initBucket3D();
     }
 
-    function closeBucketModal() {
-      bucketModal.classList.add('hidden');
-      isPaused = false;
-      lastTime = performance.now();
-      if (bAnimId) {
-        cancelAnimationFrame(bAnimId);
-        bAnimId = null;
-      }
+    function disposeBucketView() {
+      if (bAnimId !== null) cancelAnimationFrame(bAnimId);
+      bAnimId = null;
       if (bRenderer) {
         bRenderer.dispose();
-        bRenderer = null;
+        bRenderer.forceContextLoss();
       }
-      bucketCanvasWrap.innerHTML = '';
+      bRenderer = null;
+      bCamera = null;
+      bScene = null;
       bCreatures = [];
+      bucketCanvasWrap.replaceChildren();
     }
 
     function renderBucketSummary() {
@@ -1721,7 +2070,7 @@
         const sp = FISH_SPECIES.find((s) => s.id === id);
         if (!sp) return;
         const badge = document.createElement('span');
-        badge.className = 'inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2.5 py-1 text-xs font-bold text-slate-700';
+        badge.className = 'inline-flex items-center rounded-full bg-sky-50 border border-sky-200 px-2.5 py-1 text-xs font-bold text-slate-700';
         badge.textContent = `${sp.emoji} ${sp.name} ×${count}`;
         bucketSummary.appendChild(badge);
       });
@@ -1818,18 +2167,22 @@
       }
 
       const listToShow = caughtBucket.slice(-18);
+      const displayScale = 0.56 * Math.min(1, Math.sqrt(9 / listToShow.length));
       listToShow.forEach((id, idx) => {
         const sp = FISH_SPECIES.find((s) => s.id === id);
         if (!sp) return;
         const { group, animParts } = buildCreatureGeometry(sp);
-        group.scale.setScalar(sp.scale * 0.62);
+        group.scale.setScalar(sp.scale * displayScale);
+        const collider = creatureCollider(group);
         const radius = 0.55 + (idx % 4) * 0.48 + Math.random() * 0.25;
         const angle = (idx / Math.max(1, listToShow.length)) * Math.PI * 2;
         const yPos = -0.75 + (idx % 3) * 0.35;
         const dir = idx % 2 === 0 ? 1 : -1;
+        group.position.set(Math.cos(angle) * radius, yPos, Math.sin(angle) * radius);
         bScene.add(group);
         bCreatures.push({
           mesh: group,
+          collider,
           animParts,
           species: sp,
           radius,
@@ -1842,7 +2195,7 @@
 
       let bLast = performance.now();
       function animateBucket(now) {
-        if (!bRenderer) return;
+        if (!bRenderer || !bucketModal.open) return;
         bAnimId = requestAnimationFrame(animateBucket);
         const dt = Math.min((now - bLast) / 1000, 0.05);
         bLast = now;
@@ -1859,110 +2212,123 @@
           c.angle += c.speed * dt;
           const x = Math.cos(c.angle) * c.radius;
           const z = Math.sin(c.angle) * c.radius;
-          c.mesh.position.set(x, c.yPos + Math.sin(el * 2.5 + c.phase) * 0.07, z);
+          const blend = 1 - Math.exp(-dt * 4);
+          c.mesh.position.x = THREE.MathUtils.lerp(c.mesh.position.x, x, blend);
+          c.mesh.position.z = THREE.MathUtils.lerp(c.mesh.position.z, z, blend);
+          c.mesh.position.y = c.yPos + Math.sin(el * 2.5 + c.phase) * 0.07;
           c.mesh.rotation.y = c.speed > 0 ? -c.angle : -c.angle + Math.PI;
           animateCreatureParts(c.animParts, c.species, el + c.phase, dt, 1);
         });
 
+        separateCreatures(bCreatures, 2.67);
         bRenderer.render(bScene, bCamera);
       }
       bAnimId = requestAnimationFrame(animateBucket);
     }
 
     // --- OLAY DİNLEYİCİLERİ ---
-    btnAction.addEventListener('click', () => {
+    function handleFishingAction() {
       if (gameState === STATE.IDLE) startCast();
-      else if (gameState === STATE.BITING || gameState === STATE.WAITING) pullRod();
-    });
-
-    function closeCatchAndCast(e) {
-      if (e) e.stopPropagation();
-      if (catchModal.classList.contains('hidden')) return;
-      catchModal.classList.add('hidden');
-      resetToIdle();
-      startCast();
+      else if (gameState === STATE.BITING) pullRod();
     }
-    catchModal.addEventListener('pointerdown', closeCatchAndCast);
-    btnContinue.addEventListener('click', closeCatchAndCast);
+
+    btnAction.addEventListener('click', handleFishingAction);
+
+    function finishCatch(castAgain) {
+      catchModal.close();
+      resetToIdle();
+      if (castAgain) startCast();
+      else btnAction.focus({ preventScroll: true });
+    }
+
+    btnContinue.addEventListener('click', () => finishCatch(true));
+    document.getElementById('btn-shore').addEventListener('click', () => finishCatch(false));
+    catchModal.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      finishCatch(false);
+    });
+    catchModal.addEventListener('click', (event) => {
+      if (!event.target.closest('button')) finishCatch(true);
+    });
 
     btnBucket.addEventListener('click', openBucketModal);
-    bucketModal.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      closeBucketModal();
-    });
-    btnCloseBucket.addEventListener('click', (e) => { e.stopPropagation(); closeBucketModal(); });
-    btnBucketDone.addEventListener('click', (e) => { e.stopPropagation(); closeBucketModal(); });
+    btnCloseBucket.addEventListener('click', () => bucketModal.close());
+    btnBucketDone.addEventListener('click', () => bucketModal.close());
+    bucketModal.addEventListener('close', disposeBucketView);
 
-    btnDifficulty.addEventListener('click', () => {
-      easyMode = !easyMode;
-      if (easyMode) {
-        btnDifficulty.textContent = '🌟 Kolay Mod';
-        btnDifficulty.classList.remove('bg-orange-500', 'hover:bg-orange-600', 'border-orange-300');
-        btnDifficulty.classList.add('bg-emerald-500', 'hover:bg-emerald-600', 'border-emerald-300');
-        showToast('Kolay Mod açıldı: Yakalamak daha rahat! 🌟');
-      } else {
-        btnDifficulty.textContent = '⚡ Hızlı Mod';
-        btnDifficulty.classList.remove('bg-emerald-500', 'hover:bg-emerald-600', 'border-emerald-300');
-        btnDifficulty.classList.add('bg-orange-500', 'hover:bg-orange-600', 'border-orange-300');
-        showToast('Hızlı Mod açıldı: Canlılar daha çabuk kaçar! ⚡');
-      }
-    });
+    function updateSoundButton() {
+      btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+      btnSound.setAttribute('aria-pressed', String(soundEnabled));
+    }
 
     btnSound.addEventListener('click', () => {
       soundEnabled = !soundEnabled;
-      btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+      updateSoundButton();
+      saveProgress();
       if (soundEnabled) playTone(523.25, 0.12, 'sine', 0.12);
     });
 
-    function renderAlbum() {
-      albumGrid.innerHTML = '';
-      FISH_SPECIES.forEach((sp) => {
+    function renderAlbum(onlyDiscovered = false) {
+      albumGrid.replaceChildren();
+      albumProgress.textContent = `${discoveredCount()} / ${FISH_SPECIES.length} tür keşfedildi`;
+      filterAll.setAttribute('aria-pressed', String(!onlyDiscovered));
+      filterDiscovered.setAttribute('aria-pressed', String(onlyDiscovered));
+
+      const species = onlyDiscovered ? FISH_SPECIES.filter(({ id }) => albumCounts[id] > 0) : FISH_SPECIES;
+      if (species.length === 0) {
+        const message = document.createElement('p');
+        message.className = 'col-span-full py-4 text-center text-sm text-slate-600';
+        message.textContent = 'Albümün henüz boş. İlk avın burada görünecek.';
+        albumGrid.append(message);
+        return;
+      }
+
+      species.forEach((sp) => {
         const count = albumCounts[sp.id] || 0;
-        const unlocked = count > 0;
-        const card = document.createElement('div');
-        card.className = `rounded-2xl p-3 text-center border-2 transition ${
-          unlocked ? 'bg-sky-50 border-sky-200' : 'bg-slate-50 border-slate-200 opacity-65'
-        }`;
-        card.innerHTML = `
-          <div class="text-4xl mb-1">${unlocked ? sp.emoji : '❔'}</div>
-          <div class="text-sm font-extrabold text-slate-800">${unlocked ? sp.name : 'Henüz Tutulmadı'}</div>
-          <div class="text-xs font-bold ${unlocked ? 'text-sky-600' : 'text-slate-400'} mt-1">
-            ${unlocked ? `${count} kez tutuldu • ${sp.points}⭐` : 'Oltanı at ve keşfet!'}
-          </div>
-        `;
-        albumGrid.appendChild(card);
+        const record = weightRecords[sp.id];
+        const card = document.createElement('article');
+        card.className = `rounded-2xl border-2 p-3 text-center ${count ? 'border-sky-200 bg-sky-50' : 'border-slate-200 bg-slate-50'}`;
+        const icon = document.createElement('span');
+        icon.className = 'mb-1 block text-3xl';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = count ? sp.emoji : '❔';
+        const title = document.createElement('h3');
+        title.className = 'text-sm font-extrabold text-slate-800';
+        title.textContent = count ? sp.name : 'Keşfedilmedi';
+        const detail = document.createElement('p');
+        detail.className = 'mt-1 text-xs text-slate-600';
+        detail.textContent = count ? `${numbers.format(count)} av · ${sp.points} temel puan` : 'Oltanı at ve keşfet.';
+        card.append(icon, title, detail);
+        if (record) {
+          const bestWeight = document.createElement('p');
+          bestWeight.className = 'mt-1 text-xs font-bold text-sky-700';
+          bestWeight.textContent = `Rekor ${formatWeight(record)}`;
+          card.append(bestWeight);
+        }
+        albumGrid.append(card);
       });
     }
 
     btnAlbum.addEventListener('click', () => {
       renderAlbum();
-      albumModal.classList.remove('hidden');
+      albumModal.showModal();
+    });
+    btnCloseAlbum.addEventListener('click', () => albumModal.close());
+    filterAll.addEventListener('click', () => renderAlbum());
+    filterDiscovered.addEventListener('click', () => renderAlbum(true));
+
+    [albumModal, bucketModal].forEach((dialog) => {
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+      });
     });
 
-    btnCloseAlbum.addEventListener('click', () => {
-      albumModal.classList.add('hidden');
-    });
-
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space') {
-        e.preventDefault();
-        if (!catchModal.classList.contains('hidden')) {
-          catchModal.classList.add('hidden');
-          resetToIdle();
-          startCast();
-          return;
-        }
-        if (!bucketModal.classList.contains('hidden')) {
-          closeBucketModal();
-          return;
-        }
-        if (!albumModal.classList.contains('hidden')) {
-          albumModal.classList.add('hidden');
-          return;
-        }
-        if (gameState === STATE.IDLE) startCast();
-        else if (gameState === STATE.BITING || gameState === STATE.WAITING) pullRod();
-      }
+    window.addEventListener('keydown', (event) => {
+      if (event.code !== 'Space' || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (catchModal.open || albumModal.open || bucketModal.open || event.target.closest('button')) return;
+      if (!gameReady || (gameState !== STATE.IDLE && gameState !== STATE.BITING)) return;
+      event.preventDefault();
+      handleFishingAction();
     });
 
     function onWindowResize() {
@@ -1970,33 +2336,40 @@
       const width = container.clientWidth || window.innerWidth;
       const height = container.clientHeight || window.innerHeight;
       camera.aspect = width / height;
+      updatePondFraming();
       camera.updateProjectionMatrix();
+      if (gameState !== STATE.REELING && gameState !== STATE.CAUGHT) resetPondCamera();
       renderer.setSize(width, height);
+
+      if (bRenderer && bCamera && bucketModal.open) {
+        const bucketWidth = bucketCanvasWrap.clientWidth;
+        const bucketHeight = bucketCanvasWrap.clientHeight;
+        bCamera.aspect = bucketWidth / bucketHeight;
+        bCamera.updateProjectionMatrix();
+        bRenderer.setSize(bucketWidth, bucketHeight);
+      }
     }
 
     // --- ANA ANİMASYON DÖNGÜSÜ ---
     let lastTime = performance.now();
+    document.addEventListener('visibilitychange', () => { lastTime = performance.now(); });
 
     function animate(now) {
       requestAnimationFrame(animate);
-      if (isPaused) {
+      if (document.hidden || albumModal.open || bucketModal.open || catchModal.open) {
         lastTime = now;
         return;
       }
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      const frameSeconds = Math.max(0, (now - lastTime) / 1000);
+      const dt = Math.min(frameSeconds, 0.05);
       lastTime = now;
       const elapsed = now * 0.001;
 
-      if (waterGeo && waterBaseY) {
-        const posAttr = waterGeo.attributes.position;
-        for (let i = 0; i < posAttr.count; i++) {
-          const x = posAttr.getX(i);
-          const z = posAttr.getZ(i);
-          const wave = Math.sin(x * 0.55 + elapsed * 1.6) * 0.045 + Math.cos(z * 0.65 + elapsed * 1.3) * 0.045;
-          posAttr.setY(i, waterBaseY[i] + wave);
-        }
-        posAttr.needsUpdate = true;
+      const surface = waterGeo.attributes.position;
+      for (let i = 0; i < surface.count; i++) {
+        surface.setY(i, waterHeight(surface.getX(i), surface.getZ(i), elapsed));
       }
+      surface.needsUpdate = true;
       if (waterTex) {
         waterTex.offset.x = (elapsed * 0.02) % 1;
         waterTex.offset.y = (elapsed * 0.015) % 1;
@@ -2005,17 +2378,13 @@
         causticsTex.offset.x = (-elapsed * 0.025) % 1;
         causticsTex.offset.y = (elapsed * 0.02) % 1;
       }
-      if (bobberGroup.visible && wormSegments.length > 0) {
+      if (bobberGroup.visible && baitGroup.visible) {
         wormSegments.forEach((w) => {
           const idx = w.baseIdx;
           w.mesh.position.y = -1.16 - Math.sin(elapsed * 6 + idx * 0.9) * 0.045;
           w.mesh.position.z = Math.cos(elapsed * 5 + idx * 0.8) * 0.035;
         });
       }
-
-      lilyPads.forEach((pad, idx) => {
-        pad.position.y = 0.04 + Math.sin(elapsed * 1.5 + idx) * 0.02;
-      });
 
       if (bucketGroup) {
         if (bucketBounce > 0) {
@@ -2037,14 +2406,18 @@
       } else if (gameState === STATE.WAITING) {
         targetBaseRot = -0.05;
         targetFlex = -0.03 + Math.sin(elapsed * 1.8) * 0.015;
+        if (bitingFish?.state === 'NIBBLE') targetFlex -= 0.06 * Math.sin(nibbleTime * 18) ** 2;
       } else if (gameState === STATE.BITING) {
-        targetBaseRot = -0.08;
-        targetFlex = -0.14 + Math.sin(elapsed * 20) * 0.13;
-        targetSway = Math.sin(elapsed * 11) * 0.035;
+        biteAge += dt;
+        biteTension = 0.22 + 0.78 * Math.max(0, Math.cos(biteAge * 9)) ** 3;
+        targetBaseRot = -0.05 - 0.11 * biteTension;
+        targetFlex = -0.10 - 0.20 * biteTension;
+        targetSway = biteDragX * 0.15 * biteTension;
       } else if (gameState === STATE.REELING) {
-        targetBaseRot = reelProgress < 0.62 ? 0.18 : 0.35;
-        targetFlex = reelProgress < 0.62 ? -0.22 + Math.sin(elapsed * 18) * 0.06 : -0.18;
-        targetSway = reelProgress < 0.62 ? Math.sin(elapsed * 13) * 0.14 * reelStruggleDir : 0;
+        const lift = THREE.MathUtils.smoothstep(reelProgress, REEL_LIFT_START, REEL_LIFT_END);
+        targetBaseRot = THREE.MathUtils.lerp(0.18, 0.84, lift);
+        targetFlex = -0.08 - reelResistance * 0.18 + Math.sin(elapsed * 16) * reelResistance * 0.07;
+        targetSway = Math.sin(elapsed * 11) * reelStruggleDir * reelResistance * 0.18 * (1 - lift);
       }
 
       rodBaseRot += (targetBaseRot - rodBaseRot) * Math.min(1, dt * 10);
@@ -2073,18 +2446,22 @@
         const t = Math.min(castProgress, 1);
         const currX = THREE.MathUtils.lerp(rodTipPos.x, castTargetPos.x, t);
         const currZ = THREE.MathUtils.lerp(rodTipPos.z, castTargetPos.z, t);
-        const arcY = THREE.MathUtils.lerp(rodTipPos.y, 0, t) + Math.sin(t * Math.PI) * 2.5;
+        const landingHeight = waterHeight(castTargetPos.x, castTargetPos.z, elapsed);
+        const arcY = THREE.MathUtils.lerp(rodTipPos.y, landingHeight, t) + Math.sin(t * Math.PI) * 2.5;
         bobberGroup.position.set(currX, arcY, currZ);
 
         if (t >= 1) {
           gameState = STATE.WAITING;
+          setActionButton('WAIT');
           waitTimer = 0;
-          waitDuration = easyMode ? (1.8 + Math.random() * 2.0) : (2.2 + Math.random() * 2.8);
+          waitDuration = 1.4 + Math.random() * 0.9;
           playSplashSound();
-          spawnRipple(castTargetPos.x, castTargetPos.z, 1.8);
+          spawnSplash(castTargetPos.x, castTargetPos.z, 1);
         }
       } else if (gameState === STATE.WAITING) {
-        bobberGroup.position.y = Math.sin(elapsed * 3) * 0.05;
+        const bobber = bobberGroup.position;
+        const nibbleDip = bitingFish?.state === 'NIBBLE' ? 0.11 * Math.sin(nibbleTime * 18) ** 2 : 0;
+        bobber.y = waterHeight(bobber.x, bobber.z, elapsed) - nibbleDip;
         waitTimer += dt;
 
         if (waitTimer >= waitDuration && !bitingFish) {
@@ -2102,71 +2479,71 @@
           if (closest) {
             closest.state = 'APPROACH';
             bitingFish = closest;
+            biteDirection.subVectors(bobber, closest.pos).setY(0);
+            if (biteDirection.lengthSq() < 0.01) biteDirection.set(Math.sin(closest.angle), 0, Math.cos(closest.angle));
+            biteDirection.normalize();
           }
         }
       } else if (gameState === STATE.BITING) {
-        // Balık yemi yerken kancayı ve şamandırayı hafifçe sürüklesin
-        bobberGroup.position.x = THREE.MathUtils.clamp(bobberGroup.position.x + biteDragX * dt, -5.5, 5.5);
-        bobberGroup.position.z = THREE.MathUtils.clamp(bobberGroup.position.z + biteDragZ * dt, -4.2, 3.2);
-        bobberGroup.position.y = -0.06 + Math.sin(elapsed * 8) * 0.04;
-        if (Math.random() < dt * 5) {
-          spawnRipple(bobberGroup.position.x, bobberGroup.position.z, 1.2, 0xfde047);
-        }
-
-        biteTimer -= dt;
-        const ratio = Math.max(0, biteTimer / biteMaxDuration);
-        biteTimerBar.style.width = `${ratio * 100}%`;
-        biteTimerText.textContent = `${Math.max(0, biteTimer).toFixed(1)} saniye`;
-
-        if (biteTimer <= 0) {
-          playEscapeSound();
-          spawnRipple(bobberGroup.position.x, bobberGroup.position.z, 2.0, 0xf87171);
-          resetToIdle('Tüh, kaçtı! Bir dahaki sefere daha hızlı çek 🐟💨');
+        const bobber = bobberGroup.position;
+        const tug = biteTension * 0.53 * THREE.MathUtils.smoothstep(biteAge, 0, 0.35);
+        bobber.x = THREE.MathUtils.clamp(biteOrigin.x + biteDragX * tug, -5.5, 5.5);
+        bobber.z = THREE.MathUtils.clamp(biteOrigin.z + biteDragZ * tug, -4.2, 3.2);
+        const tugHeight = waterHeight(bobber.x, bobber.z, elapsed) - 0.06 - 0.36 * biteTension;
+        bobber.y = THREE.MathUtils.lerp(bobber.y, tugHeight, 1 - Math.exp(-dt * 16));
+        setHookedFishPose(bitingFish, Math.atan2(biteDragX, biteDragZ), -0.1 - biteTension * 0.12);
+        biteWakeTime += dt;
+        if (biteTension > 0.74 && biteWakeTime > 0.36) {
+          biteWakeTime = 0;
+          spawnRipple(bobber.x, bobber.z, 0.66, 0xd8f6f1);
         }
       } else if (gameState === STATE.REELING && caughtFishObj) {
-        reelProgress += dt * 0.65; // ~1.5 saniyelik enerjik kurtulma mücadelesi
-        const t = Math.min(reelProgress, 1);
+        reelProgress = Math.min(1, reelProgress + dt / REEL_DURATION);
+        const reelTime = reelProgress * REEL_DURATION;
+        const surge = (1 + Math.sin(reelTime * 3.6 - 1.1)) * 0.5;
+        reelResistance = 0.23 + 0.65 * surge ** 2;
 
-        if (t < 0.62) {
-          // 1. Aşama: Balık suda hızla sağa sola kıvrılıp kancayı sürükler!
-          const sp = t / 0.62;
-          const sweepX = Math.sin(elapsed * 13) * 1.15 * reelStruggleDir;
-          const dragZ = -Math.abs(Math.cos(elapsed * 9)) * 0.6 + sp * 0.55;
-          const fx = THREE.MathUtils.clamp(reelStartX + sweepX, -5.5, 5.5);
-          const fz = THREE.MathUtils.clamp(reelStartZ + dragZ, -4.2, 3.8);
-
-          caughtFishObj.mesh.position.set(fx, -0.95, fz);
-          caughtFishObj.mesh.rotation.x = 0;
-          caughtFishObj.mesh.rotation.z = 0;
-          caughtFishObj.mesh.rotation.y = Math.atan2(Math.cos(elapsed * 13) * reelStruggleDir, -0.3) + Math.sin(elapsed * 32) * 1.15;
-
-          bobberGroup.position.x += (fx - bobberGroup.position.x) * Math.min(1, dt * 14);
-          bobberGroup.position.z += (fz - bobberGroup.position.z) * Math.min(1, dt * 14);
-          bobberGroup.position.y = -0.06;
-
-          if (Math.random() < dt * 14) {
-            spawnRipple(fx, fz, 1.5, 0xffffff);
-          }
+        if (reelProgress < REEL_LIFT_START) {
+          const pull = THREE.MathUtils.smoothstep(reelProgress, 0, REEL_LIFT_START);
+          const effort = THREE.MathUtils.smoothstep(reelTime, 0, 0.38);
+          const struggle = Math.sin(reelTime * 10) * (0.38 + reelResistance * 0.75) * effort * reelStruggleDir;
+          const bobber = bobberGroup.position;
+          bobber.x = THREE.MathUtils.clamp(THREE.MathUtils.lerp(reelStartX, rodTipPos.x, pull * 0.22) + struggle, -5.5, 5.5);
+          bobber.z = THREE.MathUtils.lerp(reelStartZ, rodTipPos.z, pull * 0.27);
+          const water = waterHeight(bobber.x, bobber.z, elapsed);
+          bobber.y = THREE.MathUtils.lerp(reelStartY, water - 0.07 - reelResistance * 0.22, effort);
+          reelLiftYaw = Math.atan2(biteDragX, biteDragZ) + struggle;
+          setHookedFishPose(caughtFishObj, reelLiftYaw, -0.18);
+          reelLiftOrigin.copy(bobber);
+          if (Math.abs(struggle) > 0.72 && Math.random() < dt * 4) spawnRipple(bobber.x, bobber.z, 0.62);
         } else {
-          // 2. Aşama: Sudan çıkarılıp havada sallanırken de hızla sağa sola çırpınır!
-          const lp = (t - 0.62) / 0.38;
-          const currX = THREE.MathUtils.lerp(bobberGroup.position.x, 0.4, lp * 0.28);
-          const currZ = THREE.MathUtils.lerp(bobberGroup.position.z, 5.2, lp * 0.28);
-          bobberGroup.position.set(currX, THREE.MathUtils.lerp(-0.06, 2.7, lp), currZ);
-
-          const airSwingX = Math.sin(elapsed * 32) * 0.24;
-          caughtFishObj.mesh.position.set(
-            bobberGroup.position.x + airSwingX,
-            bobberGroup.position.y - 0.95,
-            bobberGroup.position.z
+          const lift = THREE.MathUtils.smoothstep(reelProgress, REEL_LIFT_START, REEL_LIFT_END);
+          const previousFishHeight = caughtFishObj.mesh.position.y;
+          const swing = Math.sin(elapsed * 20) * 0.16 * lift;
+          bobberGroup.position.set(
+            THREE.MathUtils.lerp(reelLiftOrigin.x, rodTipPos.x, lift) + swing,
+            THREE.MathUtils.lerp(reelLiftOrigin.y, rodTipPos.y - 0.27, lift),
+            THREE.MathUtils.lerp(reelLiftOrigin.z, rodTipPos.z - 0.65, lift)
           );
-          caughtFishObj.mesh.rotation.x = 0.25 + Math.sin(elapsed * 26) * 0.3;
-          caughtFishObj.mesh.rotation.z = 0;
-          caughtFishObj.mesh.rotation.y = Math.sin(elapsed * 36) * 1.25;
+          const profileYaw = -0.5 + Math.sin(elapsed * 22) * 0.33;
+          const turn = THREE.MathUtils.euclideanModulo(profileYaw - reelLiftYaw + Math.PI, Math.PI * 2) - Math.PI;
+          // Misina kancayı yukarı taşırken balığın ağırlığı gövdeyi aşağıda tutar.
+          const hanging = THREE.MathUtils.smoothstep(lift, 0.08, 0.44);
+          const desiredTilt = THREE.MathUtils.lerp(0.18, Math.PI / 2, hanging);
+          const bobber = bobberGroup.position;
+          const { mouth, collider } = caughtFishObj;
+          const tailLength = mouth.z + collider.length - collider.center.z;
+          const tailRoom = bobber.y - HOOK_DEPTH - bedHeight(bobber.x, bobber.z) - 0.12;
+          const availableTilt = Math.asin(THREE.MathUtils.clamp(tailRoom / tailLength, 0, 1));
+          setHookedFishPose(caughtFishObj, reelLiftYaw + turn * lift, -Math.min(desiredTilt, availableTilt));
+          if (previousFishHeight <= 0 && caughtFishObj.mesh.position.y > 0) {
+            spawnSplash(bobberGroup.position.x, bobberGroup.position.z, 1);
+            playSplashSound();
+          }
         }
 
-        if (t >= 1) {
-          caughtFishObj.mesh.rotation.x = 0;
+        updateReelCamera(caughtFishObj);
+        if (reelProgress === 1) {
           bobberGroup.visible = false;
           fishingLine.visible = false;
           onFishCaughtComplete();
@@ -2175,14 +2552,24 @@
 
       if (fishingLine.visible) {
         const linePos = fishingLine.geometry.attributes.position;
-        linePos.setXYZ(0, rodTipPos.x, rodTipPos.y, rodTipPos.z);
-        linePos.setXYZ(1, bobberGroup.position.x, bobberGroup.position.y + 0.25, bobberGroup.position.z);
+        const bobber = bobberGroup.position;
+        const slack = gameState === STATE.REELING ? 0.06 :
+          gameState === STATE.BITING ? 0.32 * (1 - biteTension) : 0.42;
+        for (let i = 0; i < linePos.count; i++) {
+          const t = i / (linePos.count - 1);
+          linePos.setXYZ(
+            i, THREE.MathUtils.lerp(rodTipPos.x, bobber.x, t),
+            THREE.MathUtils.lerp(rodTipPos.y, bobber.y + 0.25, t) - 4 * slack * t * (1 - t),
+            THREE.MathUtils.lerp(rodTipPos.z, bobber.z, t)
+          );
+        }
         linePos.needsUpdate = true;
       }
 
       fishList.forEach((fish) => {
-        if (fish.state === 'CAUGHT') {
-          animateCreatureParts(fish.animParts, fish.species, elapsed + fish.swimPhase, dt, 5.5);
+        if (fish.state === 'CAUGHT' || fish.state === 'BITE') {
+          animateCreatureParts(fish.animParts, fish.species, elapsed + fish.swimPhase, dt,
+            fish.state === 'BITE' ? 2.3 + biteTension : 3.5 + reelResistance * 2, true);
           return;
         }
 
@@ -2206,52 +2593,33 @@
             speed *= 0.85 + Math.sin(phaseTime * 2.0) * 0.2;
           }
         }
-        if (fish.state === 'APPROACH') {
-          fish.target.set(bobberGroup.position.x, -0.95, bobberGroup.position.z);
-          speed *= 1.45;
+        if (fish.state === 'APPROACH' || fish.state === 'NIBBLE') {
+          const bobber = bobberGroup.position;
+          fish.target.set(
+            bobber.x - biteDirection.x * fish.mouth.z,
+            bobber.y - HOOK_DEPTH - fish.mouth.y,
+            bobber.z - biteDirection.z * fish.mouth.z
+          );
           const dist = fish.pos.distanceTo(fish.target);
-          if (dist < 0.65 && gameState === STATE.WAITING) {
-            fish.state = 'BITE';
-            gameState = STATE.BITING;
-            biteMaxDuration = easyMode ? 4.5 : 2.8;
-            biteTimer = biteMaxDuration;
-            const dragAng = Math.random() * Math.PI * 2;
-            const dragSpeed = Math.random() < 0.65 ? (0.45 + Math.random() * 0.45) : 0.15;
-            biteDragX = Math.cos(dragAng) * dragSpeed;
-            biteDragZ = Math.sin(dragAng) * dragSpeed;
-            biteBanner.classList.remove('hidden');
-            setActionButton('BITE');
-            playBiteSound();
-            spawnRipple(bobberGroup.position.x, bobberGroup.position.z, 1.5, 0xfacc15);
-          }
-        } else if (fish.state === 'BITE') {
-          fish.target.set(bobberGroup.position.x, -0.9, bobberGroup.position.z);
-          speed = 0.4;
-        } else if (fish.state === 'FLEE') {
-          speed *= 3.0;
-          if (
-            fish.pos.distanceTo(fish.target) < 1.0 ||
-            Math.abs(fish.pos.x) > 8 ||
-            Math.abs(fish.pos.z) > 6.5
-          ) {
-            fish.state = 'ROAM';
-            fish.target.set(
-              (Math.random() - 0.5) * 11,
-              -0.55 - Math.random() * 0.35,
-              (Math.random() - 0.5) * 7.5 - 0.5
-            );
+          if (fish.state === 'APPROACH') {
+            speed *= 0.65 + 0.82 * THREE.MathUtils.smoothstep(dist, 0.32, 1.7);
+            if (dist < 0.32) {
+              fish.state = 'NIBBLE';
+              nibbleTime = 0;
+              spawnRipple(bobber.x, bobber.z, 0.53, 0xd8f6f1);
+            }
+          } else {
+            speed *= 0.7;
+            nibbleTime += dt;
+            if (nibbleTime >= NIBBLE_DURATION && dist < 0.26) {
+              beginBite(fish);
+              return;
+            }
           }
         } else {
-          if (fish.pos.distanceTo(fish.target) < 0.8) {
-            const targetY =
-              fish.species.type === 'octopus' || fish.species.type === 'starfish'
-                ? -1.15 - Math.random() * 0.2
-                : -0.45 - Math.random() * 0.45;
-            fish.target.set(
-              (Math.random() - 0.5) * 11,
-              targetY,
-              (Math.random() - 0.5) * 7.5 - 0.5
-            );
+          fish.swimTime -= dt;
+          if (fish.swimTime <= 0 || fish.pos.distanceTo(fish.target) < 0.8) {
+            chooseSwimTarget(fish, fish.target);
           }
         }
 
@@ -2260,11 +2628,13 @@
         if (dist > 0.05) {
           dir.normalize();
           fish.pos.addScaledVector(dir, Math.min(dist, speed * dt));
-          const targetAngle = Math.atan2(dir.x, dir.z);
+          const targetAngle = fish.state === 'NIBBLE' ? Math.atan2(biteDirection.x, biteDirection.z) : Math.atan2(dir.x, dir.z);
           let diff = targetAngle - fish.angle;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
           fish.angle += diff * Math.min(1, dt * 5);
+          const pitch = THREE.MathUtils.clamp(-dir.y * 0.35, -0.23, 0.23);
+          fish.mesh.rotation.x = THREE.MathUtils.lerp(fish.mesh.rotation.x, pitch, Math.min(1, dt * 4));
         }
 
         fish.mesh.position.copy(fish.pos);
@@ -2272,9 +2642,11 @@
           fish.mesh.position.y += Math.sin(phaseTime * 2.4) * 0.12;
         }
         fish.mesh.rotation.y = fish.angle;
-        animateCreatureParts(fish.animParts, fish.species, elapsed + fish.swimPhase, dt, fish.state === 'FLEE' ? 2.2 : 1);
+        animateCreatureParts(fish.animParts, fish.species, elapsed + fish.swimPhase, dt);
       });
 
+      separateCreatures(fishList);
+      updateSplash(dt);
       for (let i = ripples.length - 1; i >= 0; i--) {
         const r = ripples[i];
         r.age += dt;
@@ -2285,6 +2657,7 @@
           r.mesh.material.dispose();
           ripples.splice(i, 1);
         } else {
+          r.mesh.position.y = waterHeight(r.mesh.position.x, r.mesh.position.z, elapsed) + 0.035;
           const s = 1 + p * r.maxRadius * 4;
           r.mesh.scale.set(s, 1, s);
           r.mesh.material.opacity = (1 - p) * 0.8;
@@ -2294,12 +2667,21 @@
       renderer.render(scene, camera);
     }
 
-    window.onload = function () {
-      updateHUD();
+    updateHUD();
+    updateSoundButton();
+    try {
       initThree();
+      gameReady = true;
+      sceneStatus.hidden = true;
+      setActionButton('CAST');
       lastTime = performance.now();
       requestAnimationFrame(animate);
-    };
+    } catch (error) {
+      console.error(error);
+      sceneStatus.textContent = '3B gölet açılamadı. WebGL destekleyen bir tarayıcıyla tekrar dene.';
+      actionHint.hidden = true;
+    }
+    })();
   </script>
 </body>
 </html>

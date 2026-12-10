@@ -1,0 +1,62 @@
+[hidden] { display: none !important; }
+
+#btn-action {
+  background-image: linear-gradient(#38bdf8, #2563eb);
+}
+
+#btn-action:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+#btn-action[data-mode="WAIT"],
+#btn-action[data-mode="REEL"] {
+  background-image: linear-gradient(#fbbf24, #f97316);
+}
+
+#btn-action[data-mode="BITE"] {
+  background-image: linear-gradient(#059669, #047857);
+  animation: pulse-bounce .45s ease-in-out infinite;
+}
+
+#btn-action:disabled { cursor: wait; }
+
+.game-dialog {
+  width: min(calc(100% - 2rem), 36rem);
+  max-height: 90vh;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 1.5rem;
+  background: transparent;
+  color: inherit;
+  box-shadow: 0 25px 50px -12px rgb(15 23 42 / .45);
+}
+
+#catch-modal { max-width: 24rem; }
+#bucket-modal { max-width: 32rem; }
+
+.game-dialog::backdrop {
+  background: rgb(15 23 42 / .55);
+  backdrop-filter: blur(4px);
+}
+
+.album-filter {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.album-filter[aria-pressed="true"] {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+@media (max-width: 540px) {
+  #bite-banner { top: 6.5rem; }
+  #btn-action { margin-bottom: env(safe-area-inset-bottom); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #btn-action[data-mode="BITE"], #bite-banner { animation: none; }
+}
