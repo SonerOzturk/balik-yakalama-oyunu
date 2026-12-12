@@ -184,6 +184,15 @@
   <script>
     (() => {
     const sceneStatus = document.getElementById('scene-status');
+    if (window.THREE && !THREE.Color.prototype.__srgbPatched) {
+      // Koddaki tüm 0xRRGGBB renkleri ekranda göründükleri (sRGB) değerlerle yazıldı.
+      // Gerçekçi ışık hesabı doğrusal uzayda yapılır; renderer sonucu tekrar sRGB'ye çevirir.
+      const setHex = THREE.Color.prototype.setHex;
+      THREE.Color.prototype.setHex = function (hex) {
+        return setHex.call(this, hex).convertSRGBToLinear();
+      };
+      THREE.Color.prototype.__srgbPatched = true;
+    }
     if (!window.THREE) {
       sceneStatus.textContent = 'Oyun yüklenemedi. Bağlantını kontrol edip sayfayı yenile.';
       return;
@@ -585,7 +594,27 @@
 
     // --- THREE.JS SAHNE KURULUMU ---
     let scene, camera, renderer;
-    let waterGeo, causticsTex, waterTex, splashPoints;
+    let waterGeo, causticsTex, causticsTex2, waterTex, splashPoints;
+    let skyMesh = null, waterMaterial = null, waterMesh = null, skyEnvMap = null;
+    let reflectionTarget = null;
+    const causticMeshes = [];
+    const reflectionCamera = new THREE.PerspectiveCamera();
+    const reflection = {
+      normal: new THREE.Vector3(0, 1, 0),
+      plane: new THREE.Plane(),
+      clipPlane: new THREE.Vector4(),
+      q: new THREE.Vector4(),
+      view: new THREE.Vector3(),
+      target: new THREE.Vector3(),
+      lookAt: new THREE.Vector3(),
+      rotation: new THREE.Matrix4(),
+      origin: new THREE.Vector3(0, 0, 0)
+    };
+    // Gökyüzü, sis ve su yansıması aynı renkleri kullanır; böylece ufuk çizgisi dikişsiz görünür.
+    const SKY_TOP = 0x4f8fd6;
+    const SKY_HORIZON = 0xa8cadb;
+    const SUN_DIRECTION = new THREE.Vector3(8, 18, 10).normalize();
+    const SHORE_START = 44;
     const wormSegments = [];
     let baitGroup, hookGroup;
     let dockGroup, rodGroup, bucketGroup, rodTipPos = new THREE.Vector3();
@@ -642,7 +671,7 @@
 
     function updatePondFraming() {
       const portraitZoom = 1 + Math.max(0, 0.85 - camera.aspect) * 1.05;
-      pondCameraPosition.set(11, 9.2, 12.5).multiplyScalar(portraitZoom).add(pondCameraTarget);
+      pondCameraPosition.set(9.5, 6.4, 13).multiplyScalar(portraitZoom).add(pondCameraTarget);
     }
 
     function resetPondCamera() {
@@ -681,13 +710,13 @@
 
     function initThree() {
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x9ed9dd);
-      scene.fog = new THREE.Fog(0x9ed9dd, 15, 76);
+      scene.background = new THREE.Color(SKY_HORIZON);
+      scene.fog = new THREE.Fog(SKY_HORIZON, 55, 190);
 
       const width = container.clientWidth || window.innerWidth;
       const height = container.clientHeight || window.innerHeight;
 
-      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 155);
+      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 200);
       updatePondFraming();
       resetPondCamera();
 
@@ -696,17 +725,23 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      // Ton eşleme ve renk ayarı son geçişte (colorGrade) yapılır; sahne doğrusal HDR olarak çizilir.
+      renderer.toneMapping = THREE.NoToneMapping;
+      setupColorGrade();
       renderer.domElement.setAttribute('aria-hidden', 'true');
       container.prepend(renderer.domElement);
 
-      const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x0284c7, 0.52);
+      // Gökyüzünden gelen yumuşak ışık ile kıyıdaki çimden yansıyan yeşilimsi ışık
+      const hemiLight = new THREE.HemisphereLight(0xeaf4ff, 0x4f6b4a, 0.6);
       scene.add(hemiLight);
 
-      const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.58);
-      dirLight.position.set(8, 18, 10);
+      const dirLight = new THREE.DirectionalLight(0xfff0d6, 1.1);
+      dirLight.position.copy(SUN_DIRECTION).multiplyScalar(22);
       dirLight.castShadow = true;
-      dirLight.shadow.mapSize.width = 1024;
-      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.bias = -0.0006;
       dirLight.shadow.camera.near = 2;
       dirLight.shadow.camera.far = 40;
       const d = 14;
@@ -716,6 +751,9 @@
       dirLight.shadow.camera.bottom = -d;
       scene.add(dirLight);
 
+      buildSky();
+      // Parlak yüzeyler (balık derisi, metal kova) gökyüzünü yansıtsın
+      if (skyEnvMap) scene.environment = skyEnvMap;
       buildEnvironment();
       buildDockRodAndBucket();
       buildBobberAndLine();
@@ -726,81 +764,205 @@
       renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
     }
 
+    // Gökyüzü ve su aynı GLSL fonksiyonunu paylaşır: su, gerçekte gördüğü gökyüzünü yansıtır.
+    const SKY_GLSL = `
+      uniform vec3 skyTop;
+      uniform vec3 skyHorizon;
+      uniform vec3 sunDir;
+      uniform float uTime;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; }
+        return v;
+      }
+      vec3 skyColor(vec3 dir) {
+        vec3 col = mix(skyHorizon, skyTop, pow(max(dir.y, 0.0), 0.55));
+        float s = max(dot(dir, sunDir), 0.0);
+        col += vec3(1.0, 0.92, 0.75) * (pow(s, 700.0) * 3.0 + pow(s, 24.0) * 0.18);
+        if (dir.y > 0.0) {
+          vec2 uv = dir.xz / (dir.y + 0.12) * 1.6 + vec2(uTime * 0.012, uTime * 0.004);
+          float cloud = smoothstep(0.52, 0.82, fbm(uv)) * smoothstep(0.0, 0.18, dir.y);
+          col = mix(col, vec3(mix(0.86, 1.0, s)), cloud * 0.85);
+        }
+        return col;
+      }
+    `;
+
+    function skyUniforms() {
+      return {
+        skyTop: { value: new THREE.Color(SKY_TOP) },
+        skyHorizon: { value: new THREE.Color(SKY_HORIZON) },
+        sunDir: { value: SUN_DIRECTION.clone() },
+        uTime: { value: 0 }
+      };
+    }
+
+    function buildSky() {
+      const skyMat = new THREE.ShaderMaterial({
+        uniforms: skyUniforms(),
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: SKY_GLSL + `
+          varying vec3 vDir;
+          void main() {
+            gl_FragColor = vec4(skyColor(normalize(vDir)), 1.0);
+            #include <tonemapping_fragment>
+            #include <encodings_fragment>
+          }`,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false
+      });
+      skyMesh = new THREE.Mesh(new THREE.SphereGeometry(185, 32, 16), skyMat);
+      skyMesh.renderOrder = -1;
+      skyMesh.frustumCulled = false;
+      scene.add(skyMesh);
+
+      // Metal kova gibi parlak yüzeyler aynı gökyüzünü yansıtsın.
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envScene = new THREE.Scene();
+        envScene.add(new THREE.Mesh(new THREE.SphereGeometry(40, 32, 16), skyMat));
+        skyEnvMap = pmrem.fromScene(envScene, 0.04).texture;
+        pmrem.dispose();
+      } catch (error) {
+        skyEnvMap = null;
+      }
+    }
+
+    // Aynı çevreyi tüm kenarlarda tekrarlanacak şekilde çizer; böylece dokuda dikiş izi kalmaz.
+    function drawWrapped(size, x, y, reach, draw) {
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          const px = x + ox;
+          const py = y + oy;
+          if (px + reach < 0 || px - reach > size || py + reach < 0 || py - reach > size) continue;
+          draw(px, py);
+        }
+      }
+    }
+
     function createSandTexture() {
+      const S = 512;
       const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 512;
+      c.width = S;
+      c.height = S;
       const ctx = c.getContext('2d');
 
-      ctx.fillStyle = '#d4ad63';
-      ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = '#cdb27e';
+      ctx.fillRect(0, 0, S, S);
 
-      // Belirgin altın deniz kumu dalga izleri
-      for (let y = 0; y < 512; y += 26) {
-        const grad = ctx.createLinearGradient(0, y, 0, y + 26);
-        grad.addColorStop(0, 'rgba(166, 122, 52, 0.52)');
-        grad.addColorStop(0.5, 'rgba(232, 198, 130, 0.48)');
-        grad.addColorStop(1, 'rgba(166, 122, 52, 0.52)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        for (let x = 0; x <= 512; x += 24) {
-          ctx.lineTo(x, y + Math.sin(x * 0.035 + y * 0.04) * 6);
+      // Farklı ölçeklerde yumuşak lekeler: kum hiçbir zaman tek renk değildir.
+      for (let i = 0; i < 240; i++) {
+        const r = 12 + Math.random() * 56;
+        const dark = Math.random() > 0.5;
+        const tone = dark ? '128, 102, 62' : '232, 214, 172';
+        drawWrapped(S, Math.random() * S, Math.random() * S, r, (x, y) => {
+          const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+          g.addColorStop(0, `rgba(${tone}, ${dark ? 0.10 : 0.09})`);
+          g.addColorStop(1, `rgba(${tone}, 0)`);
+          ctx.fillStyle = g;
+          ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        });
+      }
+
+      // Akıntının bıraktığı hafif kum dalgacıkları
+      ctx.lineWidth = 3;
+      for (let y = 0; y < S; y += 16) {
+        for (const [shift, style] of [[0, 'rgba(120, 94, 56, 0.10)'], [3, 'rgba(240, 224, 186, 0.09)']]) {
+          ctx.strokeStyle = style;
+          ctx.beginPath();
+          for (let x = 0; x <= S; x += 8) {
+            const yy = y + shift + Math.sin((x / S) * Math.PI * 6 + y * 0.21) * 4 + Math.sin((x / S) * Math.PI * 14) * 1.2;
+            if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+          }
+          ctx.stroke();
         }
-        ctx.lineTo(512, y + 26);
-        ctx.lineTo(0, y + 26);
-        ctx.closePath();
-        ctx.fill();
       }
 
-      // Doğal deniz kumu tanecikleri
-      for (let i = 0; i < 8500; i++) {
-        const x = Math.random() * 512;
-        const y = Math.random() * 512;
-        ctx.fillStyle = Math.random() > 0.45 ? 'rgba(138, 98, 38, 0.36)' : 'rgba(246, 224, 174, 0.42)';
-        ctx.fillRect(x, y, 2, 2);
+      // İnce kum taneleri
+      for (let i = 0; i < 30000; i++) {
+        const v = Math.random();
+        ctx.fillStyle = v < 0.4 ? 'rgba(110, 86, 50, 0.32)' : v < 0.8 ? 'rgba(248, 236, 206, 0.34)' : 'rgba(150, 140, 128, 0.30)';
+        ctx.fillRect(Math.random() * S, Math.random() * S, 1 + (v > 0.95 ? 1 : 0), 1);
       }
 
-      // Küçük deniz kabukları
-      for (let i = 0; i < 28; i++) {
-        const sx = Math.random() * 512;
-        const sy = Math.random() * 512;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 244, 232, 0.8)' : 'rgba(235, 168, 152, 0.7)';
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, 3.8, 2.4, Math.random() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
+      // Seyrek çakıl ve kabuk kırıntıları
+      for (let i = 0; i < 60; i++) {
+        const rx = 1.2 + Math.random() * 1.8;
+        const shade = Math.random() > 0.5 ? 'rgba(236, 228, 214, 0.75)' : 'rgba(118, 110, 100, 0.6)';
+        drawWrapped(S, Math.random() * S, Math.random() * S, rx, (x, y) => {
+          ctx.fillStyle = shade;
+          ctx.beginPath();
+          ctx.ellipse(x, y, rx, rx * 0.65, Math.random() * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+        });
       }
 
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(4, 4);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
       return tex;
     }
 
     function createCausticsTexture() {
+      // Gerçek ışık desenine benzeyen, kenarları parlak hücreli (Voronoi) desen
+      const S = 256;
       const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
+      c.width = S;
+      c.height = S;
       const ctx = c.getContext('2d');
-
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
-      ctx.lineWidth = 3;
-      for (let i = 0; i < 22; i++) {
-        const cx = Math.random() * 256;
-        const cy = Math.random() * 256;
-        const r = 18 + Math.random() * 28;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, r, r * 0.65, Math.random() * Math.PI, 0, Math.PI * 2);
-        ctx.stroke();
+      const img = ctx.createImageData(S, S);
+      const points = [];
+      for (let i = 0; i < 30; i++) {
+        const px = Math.random() * S;
+        const py = Math.random() * S;
+        for (const ox of [-S, 0, S]) {
+          for (const oy of [-S, 0, S]) points.push(px + ox, py + oy);
+        }
       }
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          let d1 = Infinity;
+          let d2 = Infinity;
+          for (let i = 0; i < points.length; i += 2) {
+            const dx = x - points[i];
+            const dy = y - points[i + 1];
+            const d = dx * dx + dy * dy;
+            if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+          }
+          const edge = Math.sqrt(d2) - Math.sqrt(d1);
+          const v = Math.pow(Math.max(0, 1 - edge / 10), 3);
+          const o = (y * S + x) * 4;
+          img.data[o] = 205 * v;
+          img.data[o + 1] = 240 * v;
+          img.data[o + 2] = 255 * v;
+          img.data[o + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(5, 4);
       return tex;
     }
 
+    // Kova penceresindeki küçük 3B görünüm bu dokuyu kullanır.
     function createWaterTexture() {
       const c = document.createElement('canvas');
       c.width = 256;
@@ -820,13 +982,72 @@
       return tex;
     }
 
+    function smoothstep(x, min, max) {
+      return THREE.MathUtils.smoothstep(x, min, max);
+    }
+
+    // Kıyı çizgisi düz bir daire olmasın diye açıya göre girintili çıkıntılı bir mesafe.
+    function shoreDistance(x, z) {
+      const angle = Math.atan2(z, x);
+      return Math.hypot(x, z) + Math.sin(angle * 3) * 3 + Math.sin(angle * 7 + 1) * 1.5;
+    }
+
     function bedHeight(x, z) {
-      const depth = THREE.MathUtils.smoothstep(Math.hypot(x, z), 10, 42) * 5;
-      return -2 - depth + Math.sin(x * 0.35) * 0.08 + Math.cos(z * 0.4) * 0.08;
+      const depth = smoothstep(Math.hypot(x, z), 10, 42) * 5;
+      const shoreR = shoreDistance(x, z);
+      const shore = smoothstep(shoreR, SHORE_START, 60) * 11;
+      const hills = smoothstep(shoreR, 56, 80) *
+        (4 + Math.sin(x * 0.07 + 1.3) * 3 + Math.cos(z * 0.09) * 2.5 + Math.sin((x - z) * 0.13) * 1.2);
+      return -2 - depth + shore + hills + Math.sin(x * 0.35) * 0.08 + Math.cos(z * 0.4) * 0.08;
     }
 
     function waterHeight(x, z, time) {
       return Math.sin(x * 0.55 + time * 1.6) * 0.043 + Math.cos(z * 0.65 + time * 1.3) * 0.035;
+    }
+
+    // Pürüzlü, düzensiz kaya: köşeleri gürültüyle itilir, üst yüzleri yosunlu.
+    function createRockGeometry() {
+      const source = new THREE.IcosahedronGeometry(1, 3);
+      const pos = source.attributes.position;
+      const keys = new Map();
+      const vertices = [];
+      const index = [];
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        const key = `${v.x.toFixed(4)},${v.y.toFixed(4)},${v.z.toFixed(4)}`;
+        if (!keys.has(key)) {
+          keys.set(key, vertices.length / 3);
+          const n = Math.sin(v.x * 3.1 + 1.7) * Math.sin(v.y * 2.7 + 0.4) * Math.sin(v.z * 3.3 + 2.1);
+          const n2 = Math.sin(v.x * 7.3) * Math.sin(v.y * 6.1 + 1) * Math.sin(v.z * 6.7 + 3);
+          const r = 1 + n * 0.22 + n2 * 0.06;
+          // Altı düzleşsin: kayalar zemine oturur
+          vertices.push(v.x * r, Math.max(v.y * r, -0.35), v.z * r);
+        }
+        index.push(keys.get(key));
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geo.setIndex(index);
+      geo.computeVertexNormals();
+
+      const normals = geo.attributes.normal;
+      const colors = [];
+      const c = new THREE.Color();
+      const rock = new THREE.Color();
+      const mossy = new THREE.Color();
+      for (let i = 0; i < normals.count; i++) {
+        const x = vertices[i * 3];
+        const z = vertices[i * 3 + 2];
+        const speck = 0.88 + 0.12 * Math.sin(x * 23.1 + z * 17.3) * Math.sin(z * 19.7 - x * 7.1);
+        rock.setRGB(speck, speck, speck * 0.97);
+        mossy.setRGB(0.62, 0.78, 0.46);
+        const up = THREE.MathUtils.smoothstep(normals.getY(i) + Math.sin(x * 9 + z * 7) * 0.12, 0.45, 0.8);
+        c.copy(rock).lerp(mossy, up).convertSRGBToLinear();
+        colors.push(c.r, c.g, c.b);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      return geo;
     }
 
     function buildPondVegetation() {
@@ -866,8 +1087,8 @@
         patches.push([Math.cos(angle) * distance, Math.sin(angle) * distance, 0.8 + (i % 5) * 0.26]);
       }
 
-      const rockShape = new THREE.IcosahedronGeometry(1, 1);
-      const rockMaterial = new THREE.MeshLambertMaterial();
+      const rockShape = createRockGeometry();
+      const rockMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
       const stones = new THREE.InstancedMesh(rockShape, rockMaterial, patches.length * 3);
       const moss = new THREE.InstancedMesh(rockShape, rockMaterial, patches.length * 3);
       const grasses = new THREE.InstancedMesh(leaves, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), patches.length * 2);
@@ -907,43 +1128,491 @@
         }
       });
       stones.receiveShadow = true;
-      scene.add(stones, moss, grasses);
+      stones.castShadow = true;
+      // Yosun artık taşın kendi rengine işlendi (üst yüzeyler yeşil); ayrı yosun topu yok.
+      scene.add(stones, grasses);
+    }
+
+    function bedColor(h, out) {
+      return bedColorSRGB(h, out).convertSRGBToLinear();
+    }
+
+    function bedColorSRGB(h, out) {
+      // Derinlik arttıkça kum mavi-yeşile döner, su kenarında ıslak kum, kıyıda çimen.
+      const underwater = out.setRGB(0.70, 0.75, 0.62).lerp(new THREE.Color(0.50, 0.64, 0.62), smoothstep(-h, 2.2, 7));
+      if (h < -0.9) return underwater;
+      const wetSand = new THREE.Color(0.62, 0.58, 0.48);
+      const drySand = new THREE.Color(0.84, 0.79, 0.67);
+      const grass = new THREE.Color(0.42, 0.56, 0.30);
+      const forest = new THREE.Color(0.30, 0.43, 0.24);
+      if (h < 0.15) return underwater.lerp(wetSand, smoothstep(h, -0.9, 0.0));
+      if (h < 1.2) return wetSand.lerp(drySand, smoothstep(h, 0.15, 0.5)).lerp(grass, smoothstep(h, 0.6, 1.2));
+      return grass.lerp(forest, smoothstep(h, 2, 8));
+    }
+
+    function createWoodTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#a88a68';
+      ctx.fillRect(0, 0, 512, 64);
+      // Uzun lifler: güneşte solmuş, yer yer koyulaşmış tahta
+      for (let i = 0; i < 90; i++) {
+        const y = Math.random() * 64;
+        const dark = Math.random() > 0.4;
+        ctx.strokeStyle = dark ? `rgba(70, 50, 32, ${0.12 + Math.random() * 0.22})` : `rgba(214, 196, 170, ${0.12 + Math.random() * 0.18})`;
+        ctx.lineWidth = 0.5 + Math.random() * 1.8;
+        ctx.beginPath();
+        const phase = Math.random() * 10;
+        for (let x = 0; x <= 512; x += 16) {
+          const yy = y + Math.sin(x * 0.012 + phase) * 2.2;
+          if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+        }
+        ctx.stroke();
+      }
+      // Budaklar
+      for (let i = 0; i < 3; i++) {
+        const kx = 40 + Math.random() * 432;
+        const ky = 12 + Math.random() * 40;
+        for (let r = 9; r > 1; r -= 2) {
+          ctx.strokeStyle = `rgba(66, 44, 26, ${0.18 + (9 - r) * 0.05})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(kx, ky, r * 1.9, r * 0.8, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return tex;
+    }
+
+    function buildShore() {
+      // Göl kıyısındaki çam ve yapraklı ağaçlar, su kenarındaki sazlar
+      let seed = 1234567;
+      const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const transform = new THREE.Object3D();
+      const color = new THREE.Color();
+
+      const trees = [];
+      for (let i = 0; trees.length < 260 && i < 4000; i++) {
+        const angle = rand() * Math.PI * 2;
+        const r = 56 + rand() * 40;
+        const x = Math.cos(angle) * r;
+        const z = Math.sin(angle) * r;
+        const h = bedHeight(x, z);
+        if (h < 1.0) continue;
+        trees.push({ x, z, h, s: 0.8 + rand() * 0.9, pine: rand() < 0.6 });
+      }
+      const pines = trees.filter((t) => t.pine);
+      const broadleaf = trees.filter((t) => !t.pine);
+
+      const coneGeo = new THREE.ConeGeometry(1, 1, 14, 3);
+      // Dalların sarkık görünmesi için koninin kenarını hafifçe dalgalandır
+      const conePos = coneGeo.attributes.position;
+      for (let i = 0; i < conePos.count; i++) {
+        const x = conePos.getX(i);
+        const z = conePos.getZ(i);
+        const a = Math.atan2(z, x);
+        const k = 1 + Math.sin(a * 7) * 0.08 + Math.sin(a * 13 + 1) * 0.05;
+        conePos.setXYZ(i, x * k, conePos.getY(i), z * k);
+      }
+      coneGeo.computeVertexNormals();
+      coneGeo.translate(0, 0.5, 0);
+      const pineMesh = new THREE.InstancedMesh(coneGeo, new THREE.MeshLambertMaterial(), pines.length * 3);
+      const pineGreens = [0x2f4a2c, 0x36532f, 0x293f2a, 0x3b5a36];
+      pines.forEach((t, i) => {
+        transform.rotation.set(0, i * 1.7, 0);
+        transform.position.set(t.x, t.h + 0.9 * t.s, t.z);
+        transform.scale.set(1.55 * t.s, 3.6 * t.s, 1.55 * t.s);
+        transform.updateMatrix();
+        pineMesh.setMatrixAt(i * 2, transform.matrix);
+        transform.position.y = t.h + 2.4 * t.s;
+        transform.scale.set(1.15 * t.s, 2.8 * t.s, 1.15 * t.s);
+        transform.updateMatrix();
+        pineMesh.setMatrixAt(i * 2 + 1, transform.matrix);
+        transform.position.y = t.h + 3.8 * t.s;
+        transform.scale.set(0.75 * t.s, 2.4 * t.s, 0.75 * t.s);
+        transform.updateMatrix();
+        pineMesh.setMatrixAt(pines.length * 2 + i, transform.matrix);
+        color.setHex(pineGreens[i % pineGreens.length]);
+        pineMesh.setColorAt(i * 2, color);
+        pineMesh.setColorAt(i * 2 + 1, color);
+        pineMesh.setColorAt(pines.length * 2 + i, color);
+      });
+
+      // Yapraklı ağaç tacı: pürüzlü kaya geometrisini yeniden kullan (yumuşak, düzensiz top)
+      const crownGeo = createRockGeometry();
+      crownGeo.deleteAttribute('color');
+      const crownMesh = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial(), broadleaf.length * 2);
+      const leafGreens = [0x4d6b34, 0x5a7a3a, 0x3f5e2f, 0x667f3c];
+      broadleaf.forEach((t, i) => {
+        for (let j = 0; j < 2; j++) {
+          transform.rotation.set(rand(), rand() * 6, rand());
+          transform.position.set(t.x + (j ? 0.7 : -0.4) * t.s, t.h + (j ? 3.1 : 2.6) * t.s, t.z + (j ? -0.3 : 0.5) * t.s);
+          transform.scale.set(1.7 * t.s, 1.45 * t.s, 1.6 * t.s).multiplyScalar(j ? 0.8 : 1);
+          transform.updateMatrix();
+          crownMesh.setMatrixAt(i * 2 + j, transform.matrix);
+          crownMesh.setColorAt(i * 2 + j, color.setHex(leafGreens[(i + j) % leafGreens.length]));
+        }
+      });
+
+      const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1, 5);
+      trunkGeo.translate(0, 0.5, 0);
+      const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x4a3b2c }), trees.length);
+      trees.forEach((t, i) => {
+        transform.rotation.set(0, 0, 0);
+        transform.position.set(t.x, t.h - 0.3, t.z);
+        transform.scale.set(t.s, (t.pine ? 1.5 : 2.6) * t.s, t.s);
+        transform.updateMatrix();
+        trunkMesh.setMatrixAt(i, transform.matrix);
+      });
+
+      const reedGeo = new THREE.CylinderGeometry(0.018, 0.035, 1, 4);
+      reedGeo.translate(0, 0.5, 0);
+      const reedSpots = [];
+      for (let i = 0; reedSpots.length < 900 && i < 9000; i++) {
+        const angle = rand() * Math.PI * 2;
+        const r = 48 + rand() * 12;
+        const x = Math.cos(angle) * r;
+        const z = Math.sin(angle) * r;
+        const h = bedHeight(x, z);
+        if (h < -0.8 || h > 0.35) continue;
+        reedSpots.push([x, h, z]);
+      }
+      const reedMesh = new THREE.InstancedMesh(reedGeo, new THREE.MeshLambertMaterial(), reedSpots.length);
+      const reedColors = [0x6b7a3a, 0x7d8a45, 0x5c6b34, 0x8a8a4e];
+      reedSpots.forEach(([x, h, z], i) => {
+        transform.rotation.set((rand() - 0.5) * 0.3, 0, (rand() - 0.5) * 0.3);
+        transform.position.set(x, h - 0.1, z);
+        transform.scale.set(1, 1.3 + rand() * 1.4, 1);
+        transform.updateMatrix();
+        reedMesh.setMatrixAt(i, transform.matrix);
+        reedMesh.setColorAt(i, color.setHex(reedColors[i % reedColors.length]));
+      });
+
+      scene.add(pineMesh, crownMesh, trunkMesh, reedMesh);
+    }
+
+    // --- RENK DERECELENDİRME (mobil oyunlardaki canlı, sinematik görüntü) ---
+    let gradeTarget = null, gradeScene = null, gradeCamera = null, gradeMaterial = null;
+
+    function setupColorGrade() {
+      const isWebGL2 = renderer.capabilities.isWebGL2;
+      const options = {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        format: THREE.RGBAFormat,
+        type: isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType
+      };
+      gradeTarget = isWebGL2 && THREE.WebGLMultisampleRenderTarget
+        ? new THREE.WebGLMultisampleRenderTarget(4, 4, options)
+        : new THREE.WebGLRenderTarget(4, 4, options);
+      if (gradeTarget.samples !== undefined) gradeTarget.samples = 4;
+
+      gradeMaterial = new THREE.ShaderMaterial({
+        uniforms: {
+          tScene: { value: gradeTarget.texture },
+          exposure: { value: 1.12 },
+          saturation: { value: 1.25 },
+          contrast: { value: 1.08 },
+          vignette: { value: 0.32 }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.0, 1.0);
+          }`,
+        fragmentShader: `
+          uniform sampler2D tScene;
+          uniform float exposure;
+          uniform float saturation;
+          uniform float contrast;
+          uniform float vignette;
+          varying vec2 vUv;
+
+          // Yumuşak film eğrisi: parlak yerleri patlatmadan sıkıştırır, renkleri soldurmaz.
+          vec3 filmic(vec3 x) {
+            const float a = 2.51; const float b = 0.03; const float c = 2.43; const float d = 0.59; const float e = 0.14;
+            return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+          }
+          vec3 toSRGB(vec3 c) {
+            return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+          }
+
+          void main() {
+            vec3 color = texture2D(tScene, vUv).rgb * exposure;
+            // Doygunluk: renkler ton eşlemeden önce açılır, böylece canlı kalır
+            float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+            color = max(mix(vec3(luma), color, saturation), 0.0);
+            color = filmic(color * 0.82);
+            color = toSRGB(color);
+            // Kontrast (orta tonlar etrafında)
+            color = clamp((color - 0.5) * contrast + 0.5, 0.0, 1.0);
+            // Kenarları hafifçe karart: göz ekranın ortasına gitsin
+            vec2 d = vUv - 0.5;
+            color *= 1.0 - vignette * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+            gl_FragColor = vec4(color, 1.0);
+          }`,
+        depthTest: false,
+        depthWrite: false
+      });
+      gradeScene = new THREE.Scene();
+      gradeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gradeMaterial);
+      quad.frustumCulled = false;
+      gradeScene.add(quad);
+    }
+
+    function renderGraded() {
+      if (!gradeTarget) {
+        renderer.render(scene, camera);
+        return;
+      }
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      if (gradeTarget.width !== size.x || gradeTarget.height !== size.y) gradeTarget.setSize(size.x, size.y);
+      renderer.setRenderTarget(gradeTarget);
+      renderer.clear();
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.render(gradeScene, gradeCamera);
+    }
+
+    function setupReflection() {
+      reflectionTarget = new THREE.WebGLRenderTarget(512, 512, {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        format: THREE.RGBAFormat
+      });
+      waterMaterial.uniforms.reflectionMap.value = reflectionTarget.texture;
+      waterMaterial.uniforms.reflectionMix.value = 1;
+    }
+
+    // Kamerayı su yüzeyine göre aynalayıp sahneyi bir dokuya çizer (three.js Reflector yöntemi).
+    function renderReflection() {
+      if (!reflectionTarget) return;
+      camera.updateMatrixWorld();
+      const r = reflection;
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      const w = Math.max(256, Math.floor(size.x / 2));
+      const h = Math.max(256, Math.floor(size.y / 2));
+      if (reflectionTarget.width !== w || reflectionTarget.height !== h) reflectionTarget.setSize(w, h);
+
+      const cameraPos = camera.position;
+      r.view.subVectors(r.origin, cameraPos);
+      if (r.view.dot(r.normal) > 0) return;
+      r.view.reflect(r.normal).negate().add(r.origin);
+      r.rotation.extractRotation(camera.matrixWorld);
+      r.lookAt.set(0, 0, -1).applyMatrix4(r.rotation).add(cameraPos);
+      r.target.subVectors(r.origin, r.lookAt).reflect(r.normal).negate().add(r.origin);
+
+      reflectionCamera.position.copy(r.view);
+      reflectionCamera.up.set(0, 1, 0).applyMatrix4(r.rotation).reflect(r.normal);
+      reflectionCamera.lookAt(r.target);
+      reflectionCamera.far = camera.far;
+      reflectionCamera.updateMatrixWorld();
+      reflectionCamera.projectionMatrix.copy(camera.projectionMatrix);
+
+      const m = waterMaterial.uniforms.reflectionMatrix.value;
+      m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+      m.multiply(reflectionCamera.projectionMatrix).multiply(reflectionCamera.matrixWorldInverse);
+
+      // Su altındaki her şeyi kırp (eğik yakın düzlem)
+      r.plane.setFromNormalAndCoplanarPoint(r.normal, r.origin).applyMatrix4(reflectionCamera.matrixWorldInverse);
+      r.clipPlane.set(r.plane.normal.x, r.plane.normal.y, r.plane.normal.z, r.plane.constant);
+      const p = reflectionCamera.projectionMatrix.elements;
+      r.q.x = (Math.sign(r.clipPlane.x) + p[8]) / p[0];
+      r.q.y = (Math.sign(r.clipPlane.y) + p[9]) / p[5];
+      r.q.z = -1.0;
+      r.q.w = (1.0 + p[10]) / p[14];
+      r.clipPlane.multiplyScalar(2.0 / r.clipPlane.dot(r.q));
+      p[2] = r.clipPlane.x;
+      p[6] = r.clipPlane.y;
+      p[10] = r.clipPlane.z + 1.0 - 0.003;
+      p[14] = r.clipPlane.w;
+
+      waterMesh.visible = false;
+      causticMeshes.forEach((mesh) => { mesh.visible = false; });
+      if (skyMesh) skyMesh.position.copy(reflectionCamera.position);
+      const shadowAuto = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.setRenderTarget(reflectionTarget);
+      renderer.clear();
+      renderer.render(scene, reflectionCamera);
+      renderer.setRenderTarget(null);
+      renderer.shadowMap.autoUpdate = shadowAuto;
+      waterMesh.visible = true;
+      causticMeshes.forEach((mesh) => { mesh.visible = true; });
+    }
+
+    function createWaterMaterial() {
+      return new THREE.ShaderMaterial({
+        uniforms: Object.assign(skyUniforms(), {
+          shallowColor: { value: new THREE.Color(0x3a9fa4) },
+          deepColor: { value: new THREE.Color(0x0f4450) },
+          fogColor: { value: new THREE.Color(SKY_HORIZON) },
+          fogNear: { value: scene.fog.near },
+          fogFar: { value: scene.fog.far },
+          shoreStart: { value: SHORE_START },
+          reflectionMap: { value: null },
+          reflectionMatrix: { value: new THREE.Matrix4() },
+          reflectionMix: { value: 0 }
+        }),
+        vertexShader: `
+          uniform mat4 reflectionMatrix;
+          varying vec3 vWorld;
+          varying vec4 vReflectionUv;
+          void main() {
+            vec4 world = modelMatrix * vec4(position, 1.0);
+            vWorld = world.xyz;
+            vReflectionUv = reflectionMatrix * world;
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }`,
+        fragmentShader: SKY_GLSL + `
+          uniform vec3 shallowColor;
+          uniform vec3 deepColor;
+          uniform vec3 fogColor;
+          uniform float fogNear;
+          uniform float fogFar;
+          uniform float shoreStart;
+          uniform sampler2D reflectionMap;
+          uniform float reflectionMix;
+          varying vec3 vWorld;
+          varying vec4 vReflectionUv;
+
+          // JavaScript'teki bedHeight ile aynı: suyun altındaki derinlik
+          float waterDepth(vec2 p) {
+            float r = length(p);
+            float angle = atan(p.y, p.x);
+            float shoreR = r + sin(angle * 3.0) * 3.0 + sin(angle * 7.0 + 1.0) * 1.5;
+            return 2.0 + smoothstep(10.0, 42.0, r) * 5.0 - smoothstep(shoreStart, 60.0, shoreR) * 11.0;
+          }
+
+          void wave(vec2 p, vec2 d, float freq, float amp, float speed, inout vec2 slope) {
+            float a = dot(p, d) * freq + uTime * speed;
+            slope += d * cos(a) * amp;
+          }
+
+          void main() {
+            vec2 p = vWorld.xz;
+            // Büyük dalga: JavaScript'teki waterHeight fonksiyonunun eğimi
+            vec2 slope = vec2(0.55 * 0.043 * cos(p.x * 0.55 + uTime * 1.6),
+                             -0.65 * 0.035 * sin(p.y * 0.65 + uTime * 1.3));
+            // Rüzgârın oluşturduğu küçük dalgacıklar
+            wave(p, vec2(0.80, 0.60), 2.3, 0.050, 2.1, slope);
+            wave(p, vec2(-0.50, 0.86), 3.7, 0.036, 2.7, slope);
+            wave(p, vec2(0.20, -0.98), 5.9, 0.026, 3.4, slope);
+            wave(p, vec2(-0.93, -0.35), 9.1, 0.018, 4.2, slope);
+            wave(p, vec2(0.62, -0.78), 13.7, 0.012, 5.1, slope);
+
+            vec3 toCamera = cameraPosition - vWorld;
+            float dist = length(toCamera);
+            vec3 V = toCamera / dist;
+            // Uzaktaki dalgacıklar yumuşasın; yoksa ekranda kıpırdayan gürültüye dönüşür.
+            slope *= 1.0 - smoothstep(20.0, 70.0, dist) * 0.75;
+            vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
+
+            float cosTheta = max(dot(N, V), 0.0);
+            float fresnel = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0);
+            vec3 R = reflect(-V, N);
+            R.y = abs(R.y);
+            vec3 reflection = skyColor(R);
+            if (reflectionMix > 0.0) {
+              vec4 reflectionUv = vReflectionUv;
+              reflectionUv.xy += slope * 0.09 * reflectionUv.w;
+              reflection = mix(reflection, texture2DProj(reflectionMap, reflectionUv).rgb, reflectionMix);
+            }
+
+            float depth = waterDepth(p);
+            float deep = smoothstep(1.8, 7.0, depth);
+            vec3 body = mix(shallowColor, deepColor, deep);
+            vec3 col = mix(body, reflection, clamp(fresnel * 1.5 + 0.02, 0.0, 0.92));
+
+            float glint = pow(max(dot(R, sunDir), 0.0), 240.0) * 1.8;
+            col += vec3(1.0, 0.95, 0.85) * glint;
+
+            // Kıyıya vuran ince köpük
+            float foam = (1.0 - smoothstep(0.0, 0.5, depth)) * smoothstep(-0.25, 0.0, depth);
+            foam *= 0.55 + 0.45 * sin(p.x * 3.1 + uTime * 1.7) * sin(p.y * 2.7 - uTime * 1.3);
+            foam = clamp(foam, 0.0, 1.0);
+            col = mix(col, vec3(0.93, 0.97, 0.97), foam * 0.7);
+
+            float alpha = mix(0.24, 0.88, deep) + fresnel * 0.8 + glint + foam * 0.5;
+            float fogAmount = smoothstep(fogNear, fogFar, dist);
+            col = mix(col, fogColor, fogAmount);
+            alpha = mix(alpha, 1.0, fogAmount);
+            gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+            #include <tonemapping_fragment>
+            #include <encodings_fragment>
+          }`,
+        transparent: true,
+        depthWrite: false
+      });
     }
 
     function buildEnvironment() {
       const size = 220;
       const sandTex = createSandTexture();
-      sandTex.repeat.set(size / 15, size / 11);
-      const bedGeo = new THREE.PlaneGeometry(size, size, 88, 88);
+      sandTex.repeat.set(size / 9, size / 9);
+      const bedGeo = new THREE.PlaneGeometry(size, size, 110, 110);
       bedGeo.rotateX(-Math.PI / 2);
       const bedPos = bedGeo.attributes.position;
+      const bedColors = new Float32Array(bedPos.count * 3);
+      const tint = new THREE.Color();
       for (let i = 0; i < bedPos.count; i++) {
-        const bx = bedPos.getX(i);
-        const bz = bedPos.getZ(i);
-        bedPos.setY(i, bedHeight(bx, bz));
+        const h = bedHeight(bedPos.getX(i), bedPos.getZ(i));
+        bedPos.setY(i, h);
+        bedColor(h, tint).toArray(bedColors, i * 3);
       }
+      bedGeo.setAttribute('color', new THREE.BufferAttribute(bedColors, 3));
       bedGeo.computeVertexNormals();
-      const bedMat = new THREE.MeshLambertMaterial({ map: sandTex, color: 0xc8d8bb });
+      const bedMat = new THREE.MeshLambertMaterial({ map: sandTex, vertexColors: true });
       const bed = new THREE.Mesh(bedGeo, bedMat);
       bed.receiveShadow = true;
       scene.add(bed);
 
-      // Güneş ışığı su altı yansıması (caustics)
+      // Güneş ışığının su altında oluşturduğu titrek ağ deseni (caustics).
+      // İki katman farklı yönlere kayınca desen sürekli değişir.
+      const causticGeo = new THREE.PlaneGeometry(110, 110, 70, 70);
+      causticGeo.rotateX(-Math.PI / 2);
+      const cPos = causticGeo.attributes.position;
+      const cColors = new Float32Array(cPos.count * 3);
+      for (let i = 0; i < cPos.count; i++) {
+        const x = cPos.getX(i);
+        const z = cPos.getZ(i);
+        const h = bedHeight(x, z);
+        cPos.setY(i, h + 0.06);
+        // Sadece su altında, derinleştikçe ve uzaklaştıkça sönerek
+        const strength = smoothstep(-h, 0.2, 1.2) * (1 - smoothstep(-h, 2.5, 7) * 0.6) * (1 - smoothstep(Math.hypot(x, z), 26, 46));
+        cColors[i * 3] = cColors[i * 3 + 1] = cColors[i * 3 + 2] = strength;
+      }
+      causticGeo.setAttribute('color', new THREE.BufferAttribute(cColors, 3));
       causticsTex = createCausticsTexture();
-      causticsTex.repeat.set(size / 12, size / 11);
-      const causticsMat = new THREE.MeshBasicMaterial({
-        map: causticsTex,
-        transparent: true,
-        opacity: 0.22,
-        depthWrite: false
+      causticsTex.repeat.set(110 / 5, 110 / 5);
+      causticsTex2 = causticsTex.clone();
+      causticsTex2.needsUpdate = true;
+      causticsTex2.repeat.set(110 / 6.5, 110 / 6.5);
+      [[causticsTex, 0.16], [causticsTex2, 0.11]].forEach(([map, opacity], i) => {
+        const mesh = new THREE.Mesh(causticGeo, new THREE.MeshBasicMaterial({
+          map,
+          vertexColors: true,
+          transparent: true,
+          opacity,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false
+        }));
+        mesh.position.y = i * 0.01;
+        causticMeshes.push(mesh);
+        scene.add(mesh);
       });
-      const causticsMesh = new THREE.Mesh(bedGeo, causticsMat);
-      causticsMesh.position.y = 0.068;
-      scene.add(causticsMesh);
 
-      // Pürüzsüz deniz taşları ve deniz kabukları (huniler kaldırıldı)
-      const pebbleGeo = new THREE.SphereGeometry(0.32, 12, 10);
-      const pebbleColors = [0x94a3b8, 0x78716c, 0xcbd5e1, 0xd6d3d1];
+      // Pürüzsüz deniz taşları (huniler kaldırıldı)
+      const pebbleGeo = new THREE.IcosahedronGeometry(0.32, 2);
+      const pebbleColors = [0x8c949a, 0x77706a, 0xa8aca6, 0x9c948a];
       for (let i = 0; i < 16; i++) {
         const pMat = new THREE.MeshLambertMaterial({ color: pebbleColors[i % pebbleColors.length] });
         const pebble = new THREE.Mesh(pebbleGeo, pMat);
@@ -952,28 +1621,20 @@
         pebble.position.set(x, bedHeight(x, z) + 0.1, z);
         pebble.scale.set(0.8 + Math.random() * 0.8, 0.35 + Math.random() * 0.25, 0.7 + Math.random() * 0.7);
         pebble.rotation.y = Math.random() * Math.PI;
+        pebble.receiveShadow = true;
         scene.add(pebble);
       }
 
       buildPondVegetation();
+      buildShore();
 
-      waterTex = createWaterTexture();
-      waterTex.repeat.set(size / 13, size / 13);
       waterGeo = new THREE.PlaneGeometry(size, size, 64, 64);
       waterGeo.rotateX(-Math.PI / 2);
-      const waterMat = new THREE.MeshPhongMaterial({
-        map: waterTex,
-        color: 0x42b8bd,
-        specular: 0xe0f2fe,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.04,
-        shininess: 160,
-        transparent: true,
-        opacity: 0.40,
-        depthWrite: false
-      });
-      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMaterial = createWaterMaterial();
+      waterMesh = new THREE.Mesh(waterGeo, waterMaterial);
+      waterMesh.frustumCulled = false;
       scene.add(waterMesh);
+      setupReflection();
 
       const splashGeo = new THREE.BufferGeometry();
       splashGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_DROPLETS * 3), 3).setUsage(THREE.DynamicDrawUsage));
@@ -983,48 +1644,89 @@
       }));
       splashPoints.frustumCulled = false;
       scene.add(splashPoints);
-
     }
 
     function buildDockRodAndBucket() {
       dockGroup = new THREE.Group();
-      const woodMat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
-      const darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+      // Güneşte solmuş, her tahtası biraz farklı tonda ahşap iskele
+      const woodTex = createWoodTexture();
+      const plankTints = [0xffffff, 0xeee3d6, 0xe2d6c6, 0xf6eee4, 0xd9ccbb, 0xece0cf];
+      const darkWoodMat = new THREE.MeshLambertMaterial({ map: woodTex, color: 0x9a8670 });
 
       for (let i = 0; i < 6; i++) {
+        const woodMat = new THREE.MeshLambertMaterial({ map: woodTex, color: plankTints[i] });
         const plank = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.22, 0.62), woodMat);
-        plank.position.set(0, 0.35, 6.4 + i * 0.7);
+        plank.position.set((i % 2 ? 0.04 : -0.03), 0.35, 6.4 + i * 0.7);
+        plank.rotation.y = (i % 3 - 1) * 0.006;
         plank.castShadow = true;
         plank.receiveShadow = true;
         dockGroup.add(plank);
       }
 
+      // Tahtaları taşıyan iki kiriş
+      [-2.5, 2.5].forEach((x) => {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 4.0), darkWoodMat);
+        beam.position.set(x, 0.14, 8.15);
+        beam.castShadow = true;
+        dockGroup.add(beam);
+      });
+
+      const algaeMat = new THREE.MeshLambertMaterial({ color: 0x3e4a30 });
       [[-2.5, 6.6], [2.5, 6.6], [-2.5, 9.6], [2.5, 9.6]].forEach(([x, z]) => {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 2.5, 10), darkWoodMat);
         post.position.set(x, -0.4, z);
+        post.castShadow = true;
         dockGroup.add(post);
+        // Su çizgisindeki yosun halkası: direklerin suyla buluştuğu yer koyulaşır
+        const algae = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.222, 0.42, 10), algaeMat);
+        algae.position.set(x, -0.12, z);
+        dockGroup.add(algae);
       });
 
       // Küçük 3B Kova (İskelenin sol kenarında)
       bucketGroup = new THREE.Group();
-      const bucketBody = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.52, 0.38, 0.78, 18),
-        new THREE.MeshPhongMaterial({ color: 0xf59e0b, shininess: 40 })
-      );
+      // Galvaniz sac kova: gökyüzünü hafifçe yansıtan metal
+      const zincMat = new THREE.MeshStandardMaterial({
+        color: 0xc3ccd2,
+        metalness: skyEnvMap ? 0.85 : 0.3,
+        roughness: 0.4,
+        envMap: skyEnvMap,
+        envMapIntensity: 1.1
+      });
+      const bucketBody = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.38, 0.78, 24, 1, true), zincMat);
+      zincMat.side = THREE.DoubleSide;
       bucketBody.castShadow = true;
       bucketGroup.add(bucketBody);
 
       const bucketRim = new THREE.Mesh(
-        new THREE.TorusGeometry(0.52, 0.055, 8, 20),
-        new THREE.MeshLambertMaterial({ color: 0xfef08a })
+        new THREE.TorusGeometry(0.52, 0.035, 8, 32),
+        zincMat
       );
       bucketRim.rotation.x = Math.PI / 2;
       bucketRim.position.y = 0.38;
       bucketGroup.add(bucketRim);
 
+      [-0.1, 0.12].forEach((y) => {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.47 + y * 0.18, 0.012, 6, 32), zincMat);
+        rib.rotation.x = Math.PI / 2;
+        rib.position.y = y;
+        bucketGroup.add(rib);
+      });
+
+      const bucketBottom = new THREE.Mesh(new THREE.CircleGeometry(0.38, 24), zincMat);
+      bucketBottom.rotation.x = -Math.PI / 2;
+      bucketBottom.position.y = -0.38;
+      bucketGroup.add(bucketBottom);
+
+      const bucketHandle = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.016, 6, 24, Math.PI), zincMat);
+      bucketHandle.position.y = 0.38;
+      bucketHandle.rotation.y = 0.5;
+      bucketHandle.rotation.x = -0.6;
+      bucketGroup.add(bucketHandle);
+
       const bucketWater = new THREE.Mesh(
         new THREE.CircleGeometry(0.47, 18),
-        new THREE.MeshPhongMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.45, shininess: 90 })
+        new THREE.MeshPhongMaterial({ color: 0x3f8f98, transparent: true, opacity: 0.6, shininess: 120 })
       );
       bucketWater.rotation.x = -Math.PI / 2;
       bucketWater.position.y = 0.32;
@@ -1039,7 +1741,7 @@
 
       const handle = new THREE.Mesh(
         new THREE.CylinderGeometry(0.08, 0.1, 0.8, 10),
-        new THREE.MeshLambertMaterial({ color: 0xef4444 })
+        new THREE.MeshLambertMaterial({ color: 0xb08a5a })
       );
       handle.rotation.x = -Math.PI / 3;
       rodGroup.add(handle);
@@ -1573,6 +2275,8 @@
               if (child.isMesh) {
                 child.castShadow = true;
                 child.receiveShadow = true;
+                // Gökyüzü yansıması ıslak bir parlaklık versin ama rengi soldurmasın
+                if (child.material && 'envMapIntensity' in child.material) child.material.envMapIntensity = 0.25;
               }
             });
             blenderModelCache[sp.id] = model;
@@ -2091,6 +2795,7 @@
       bCamera.lookAt(0, -0.2, 0);
 
       bRenderer = new THREE.WebGLRenderer({ antialias: true });
+      bRenderer.outputEncoding = THREE.sRGBEncoding;
       bRenderer.setSize(w, h);
       bRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       bucketCanvasWrap.appendChild(bRenderer.domElement);
@@ -2378,6 +3083,12 @@
         causticsTex.offset.x = (-elapsed * 0.025) % 1;
         causticsTex.offset.y = (elapsed * 0.02) % 1;
       }
+      if (causticsTex2) {
+        causticsTex2.offset.x = (elapsed * 0.018) % 1;
+        causticsTex2.offset.y = (-elapsed * 0.027) % 1;
+      }
+      if (waterMaterial) waterMaterial.uniforms.uTime.value = elapsed;
+      if (skyMesh) skyMesh.material.uniforms.uTime.value = elapsed;
       if (bobberGroup.visible && baitGroup.visible) {
         wormSegments.forEach((w) => {
           const idx = w.baseIdx;
@@ -2664,7 +3375,9 @@
         }
       }
 
-      renderer.render(scene, camera);
+      renderReflection();
+      if (skyMesh) skyMesh.position.copy(camera.position);
+      renderGraded();
     }
 
     updateHUD();

@@ -3,6 +3,7 @@ import math
 import bpy
 import bmesh
 from mathutils import Vector
+import numpy as np
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
 os.makedirs(OUT_DIR, exist_ok=True)
@@ -45,7 +46,8 @@ def set_smooth_subsurf(obj, levels=2):
 
 def add_eye(parent, x, y, z, radius=0.055):
     """Add a realistic glossy eye at Blender (x, y, z) where -Y is forward."""
-    white_mat = make_material("EyeWhite", (0.97, 0.97, 0.98), roughness=0.12, coat=0.8)
+    # Gerçek balık gözü: beyaz yok, altın-gümüş iris ve büyük siyah göz bebeği
+    white_mat = make_material("EyeIris", (0.62, 0.48, 0.18), roughness=0.18, metallic=0.35, coat=1.0)
     pupil_mat = make_material("EyePupil", (0.02, 0.03, 0.05), roughness=0.05, coat=1.0)
 
     bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=12, radius=radius, location=(x, y, z))
@@ -58,8 +60,8 @@ def add_eye(parent, x, y, z, radius=0.055):
     bpy.ops.mesh.primitive_uv_sphere_add(
         segments=14,
         ring_count=10,
-        radius=radius * 0.58,
-        location=(x + side_sign * radius * 0.42, y - radius * 0.28, z + radius * 0.08),
+        radius=radius * 0.66,
+        location=(x + side_sign * radius * 0.36, y - radius * 0.12, z + radius * 0.04),
     )
     ep = bpy.context.active_object
     ep.data.materials.append(pupil_mat)
@@ -142,6 +144,115 @@ def export_glb(root_obj, filename):
     print("Exported:", filepath)
 
 
+def srgb(linear):
+    linear = np.clip(linear, 0.0, 1.0)
+    return np.where(linear <= 0.0031308, linear * 12.92, 1.055 * np.power(linear, 1 / 2.4) - 0.055)
+
+
+def skin_pattern(filename):
+    if "whale_shark" in filename:
+        return "whale_shark"
+    for key in ("shark", "tuna", "anchovy", "neon", "butterfly", "clown", "puffer", "sword"):
+        if key in filename:
+            return key
+    return "scaled"
+
+
+def paint_skin(color, pattern, size=(512, 256)):
+    """Balık derisini piksel piksel çizer: koyu sırt, gümüşi karın, pullar, yan çizgi ve solungaç."""
+    w, h = size
+    u = (np.arange(w) + 0.5) / w
+    v = (np.arange(h) + 0.5) / h
+    U, V = np.meshgrid(u, v)
+    up = np.sin(U * 2 * np.pi)  # 1 sırt, -1 karın
+    base = np.array(color, dtype=np.float64)
+    rng = np.random.default_rng(sum(ord(c) for c in pattern))
+
+    def mix(a, b, t):
+        return a + (b - a) * t[..., None]
+
+    def smooth(e0, e1, x):
+        t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
+        return t * t * (3 - 2 * t)
+
+    silver = np.array([0.80, 0.82, 0.80])
+    back_strength = {"shark": 0.55, "tuna": 0.65, "whale_shark": 0.45, "anchovy": 0.6}.get(pattern, 0.5)
+    belly_strength = {"shark": 0.85, "tuna": 0.8, "anchovy": 0.75, "clown": 0.2, "butterfly": 0.25, "puffer": 0.6}.get(pattern, 0.5)
+    back = base * (1 - back_strength)
+    if pattern == "tuna":
+        back = np.array([0.03, 0.06, 0.16])
+    belly = base + (silver - base) * belly_strength
+    if pattern in ("shark", "whale_shark", "puffer"):
+        belly = np.array([0.86, 0.87, 0.86])
+
+    img = np.broadcast_to(base, (h, w, 3)).copy()
+    img = mix(img, back, smooth(0.05, 0.95, up))
+    img = mix(img, belly, smooth(0.0, -0.75, up))
+
+    shade = np.ones((h, w))
+    body = smooth(0.08, 0.2, V) * (1 - smooth(0.85, 0.97, V))
+    if pattern not in ("shark", "whale_shark"):
+        # Hilal biçimli, sıra sıra kaydırılmış pullar
+        rows = U * 90.0
+        row_index = np.floor(rows)
+        cols = V * 55.0 + 0.5 * (row_index % 2)
+        fx = cols - np.floor(cols)
+        fy = rows - row_index - 0.5
+        r = np.sqrt(fx * fx + fy * fy * 1.4)
+        edge = np.exp(-((r - 0.82) / 0.09) ** 2)
+        shade *= 1 - 0.20 * edge * body
+        shade *= 1 + 0.07 * (1 - np.clip(r, 0, 1)) * body
+
+    # Yan çizgi
+    lateral = np.abs(up - 0.2 - 0.06 * np.sin(V * np.pi))
+    shade *= 1 - 0.28 * np.exp(-(lateral / 0.03) ** 2) * smooth(0.22, 0.3, V) * (1 - smooth(0.85, 0.92, V))
+    # Solungaç kapağı çizgisi
+    gill = np.abs(V - 0.25 - 0.03 * up * up)
+    shade *= 1 - 0.2 * np.exp(-(gill / 0.012) ** 2) * (1 - smooth(0.45, 0.75, np.abs(up)))
+
+    if pattern == "whale_shark":
+        rows = U * 36.0
+        row_index = np.floor(rows)
+        cols = V * 26.0 + 0.5 * (row_index % 2)
+        d = np.hypot(cols - np.floor(cols) - 0.5, rows - row_index - 0.5)
+        spots = (1 - smooth(0.12, 0.2, d)) * smooth(-0.35, 0.0, up) * smooth(0.12, 0.2, V)
+        img = mix(img, np.array([0.88, 0.9, 0.92]), spots)
+    if pattern == "neon":
+        band = np.exp(-((up - 0.25) / 0.12) ** 2) * smooth(0.2, 0.3, V)
+        img = mix(img, np.array([0.05, 0.75, 1.0]), band)
+        red = smooth(0.1, -0.35, up) * smooth(0.45, 0.6, V)
+        img = mix(img, np.array([0.85, 0.08, 0.10]), red)
+
+    # İnce benekler ve doğal renk dalgalanması
+    speckle = (rng.random((h, w)) < 0.012) * smooth(-0.2, 0.6, up)
+    shade *= 1 - 0.25 * speckle
+    shade *= 1 + (rng.random((h, w)) - 0.5) * 0.05
+
+    img = srgb(img * shade[..., None])
+    rgba = np.concatenate([img, np.ones((h, w, 1))], axis=2)
+    return rgba
+
+
+def make_skin_material(name, color, pattern):
+    w, h = 512, 256
+    image = bpy.data.images.new(f"{name}_{pattern}_skin", width=w, height=h, alpha=False)
+    image.pixels.foreach_set(paint_skin(color, pattern, (w, h)).astype(np.float32).ravel())
+    image.file_format = "PNG"
+    image.pack()
+
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    bsdf = nodes.get("Principled BSDF")
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.32
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.5
+    return mat
+
+
 def build_lofted_fish_body(name, length, width, height, mat, parent):
     """Build a realistic sculpted fish body using lofted elliptical cross-sections."""
     mesh = bpy.data.meshes.new(name)
@@ -193,6 +304,28 @@ def build_lofted_fish_body(name, length, width, height, mat, parent):
             bm.faces.new([rings[r][s], rings[r][ns], rings[r + 1][ns], rings[r + 1][s]])
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+    # UV: u gövdenin çevresi (açı), v burundan kuyruğa uzunluk. Deri dokusu bu düzene göre çizilir.
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    for face in bm.faces:
+        us = []
+        for loop in face.loops:
+            co = loop.vert.co
+            v = min(1.0, max(0.0, co.y / (length * 1.06) + 0.5))
+            if abs(co.x) < 1e-6 and abs(co.z) < 0.05 and abs(abs(co.y) - 0.53 * length) < 1e-4:
+                u = None  # burun/kuyruk ucu: komşuların ortalaması
+            else:
+                u = (math.atan2(co.z, co.x) / (2 * math.pi)) % 1.0
+            us.append([loop, u, v])
+        known = [u for _, u, _ in us if u is not None]
+        # Dikiş (u=0/1) üzerinden geçen yüzlerde değerleri aynı tarafa topla
+        if known and max(known) - min(known) > 0.5:
+            for item in us:
+                if item[1] is not None and item[1] < 0.5:
+                    item[1] += 1.0
+            known = [u for _, u, _ in us if u is not None]
+        for loop, u, v in us:
+            loop[uv_layer].uv = ((sum(known) / len(known)) if u is None else u, v)
     bm.to_mesh(mesh)
     bm.free()
 
@@ -207,8 +340,8 @@ def build_fish(filename, body_color, fin_color, length=1.18, width=0.44, height=
     root = bpy.data.objects.new("Root", None)
     bpy.context.collection.objects.link(root)
 
-    body_mat = make_material("BodyMat", body_color, roughness=0.22, coat=0.65)
-    fin_mat = make_material("FinMat", fin_color, roughness=0.32, alpha=0.92, coat=0.3)
+    body_mat = make_skin_material("BodyMat", body_color, skin_pattern(filename))
+    fin_mat = make_material("FinMat", fin_color, roughness=0.32, alpha=0.8, coat=0.3)
 
     build_lofted_fish_body("FishBody", length, width, height, body_mat, root)
 
