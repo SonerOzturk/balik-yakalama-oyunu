@@ -2,6 +2,6 @@
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="com.google.android.gms.permission.AD_ID" xmlns:tools="http://schemas.android.com/tools" tools:node="remove"/>
  <application>
-  <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>
+  <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-4662391475401709~8272215877"/>
  </application>
 </manifest>
