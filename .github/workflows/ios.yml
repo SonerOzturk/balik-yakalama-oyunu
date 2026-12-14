@@ -1,0 +1,21 @@
+name: Minik Balıkçı iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['mobile/ios/**','minik/**','.github/workflows/ios.yml']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash mobile/ios/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MinikBalikci-unsigned
+          path: mobile/ios/MinikBalikci-unsigned.ipa
