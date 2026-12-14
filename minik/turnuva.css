@@ -1,0 +1,140 @@
+html:has(.tournament-page), body.tournament-page { height: 100%; overflow: hidden; background: #17323a; }
+.tournament-page { color: #f5f5ed; font-family: system-ui, sans-serif; }
+#kiyi-kupasi { --glass: #112a32e8; --ink: #172d30; --mist: #cce0dc; --line: #ffffff38; --lime: #daf396; height: 100%; }
+.kk-arena, .kk-stage { position: relative; width: 100%; height: 100%; }
+.kk-stage { background: #38575d url("sahne/akdeniz-koyu.webp") center / cover no-repeat; }
+.tournament-page #game-container { isolation: isolate; }
+.tournament-page [data-classic-hud] { display: none; }
+.tournament-page #bite-banner { top: 105px; }
+.tournament-page #game-container > canvas { touch-action: none; }
+#kiyi-kupasi:not([data-round="playing"]) #btn-action,
+#kiyi-kupasi[data-round="playing"] #kk-start { display: none; }
+.kk-header, .kk-nav { display: flex; align-items: center; }
+.kk-header {
+  position: absolute;
+  inset: max(13px, env(safe-area-inset-top)) 17px auto;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+  text-shadow: 0 2px 8px #071a26ba;
+}
+.kk-header h1 { margin: 0; font-size: clamp(18px,3vw,29px); font-weight: 800; line-height: 1.05; }
+.kk-location { margin: 0 0 2px; color: #ecf5e9; font-size: 10px; font-weight: 830; letter-spacing: .15em; }
+.kk-nav { gap: 7px; pointer-events: auto; }
+.kk-nav button {
+  min-height: 41px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 760;
+  cursor: pointer;
+}
+.kk-scoreboard {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  width: min(360px, 100% - 24px);
+  grid-template-columns: 1fr 80px 1fr;
+  padding: 8px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass);
+  pointer-events: none;
+}
+.kk-side, .kk-clock { display: grid; gap: 3px; }
+.kk-side span, .kk-clock span { color: var(--mist); font-size: 11px; font-weight: 650; }
+.kk-side strong, .kk-clock strong { font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; }
+.kk-rival { justify-items: end; }
+.kk-clock { justify-items: center; border-inline: 1px solid var(--line); }
+.kk-clock strong { color: var(--lime); }
+.kk-feed {
+  position: absolute;
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--glass);
+  font-size: 13px;
+  font-weight: 740;
+  text-align: center;
+  pointer-events: none;
+}
+.kk-feed:empty { display: none; }
+.kk-primary {
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 20px;
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 860;
+  cursor: pointer;
+}
+.kk-primary:hover { background: #c7e87b; }
+#kk-start {
+  position: absolute;
+  z-index: 1;
+  bottom: max(21px, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  box-shadow: 0 4px #819950, 0 10px 22px #17272d6b;
+  white-space: nowrap;
+}
+.kk-panel, .kk-results {
+  width: min(430px, calc(100% - 26px));
+  max-height: min(740px, calc(100% - 24px));
+  margin: auto;
+  padding: 19px;
+  border: 1px solid #d4e0d9;
+  border-radius: 16px;
+  background: #f9fbf7;
+  color: var(--ink);
+}
+.kk-panel::backdrop, .kk-results::backdrop { background: #0b1c27a3; }
+.kk-panel-head, .kk-best, .kk-collection { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.kk-panel h2, .kk-results h2 { margin: 0; font-size: 22px; font-weight: 850; }
+.kk-options-close { min-width: 38px; min-height: 38px; border: 0; border-radius: 9px; background: #e7eee7; cursor: pointer; }
+.kk-modes, .kk-bait>div { display: grid; gap: 7px; }
+.kk-modes { margin-top: 12px; }
+.kk-modes button, .kk-bait button {
+  min-height: 40px;
+  padding: 6px 9px;
+  border: 1px solid #d6e0d7;
+  border-radius: 8px;
+  background: #f1f5ef;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 680;
+  cursor: pointer;
+}
+.kk-modes button { display: flex; align-items: center; justify-content: space-between; }
+.kk-modes button[aria-pressed="true"], .kk-bait button[aria-pressed="true"] { border-color: #78915e; background: #e3efd4; }
+#kk-rule, #kk-bait-hint { margin: 8px 0 0; color: #45605a; font-size: 13px; line-height: 1.45; }
+.kk-bait { margin: 13px 0 0; border: 0; padding: 0; }
+.kk-bait legend { padding: 0 0 5px; font-size: 13px; font-weight: 820; }
+.kk-bait>div { grid-template-columns: repeat(3, 1fr); }
+.kk-best { margin-top: 13px; padding: 9px 0; border-block: 1px solid #d6e0d7; font-size: 13px; }
+.kk-collection { justify-content: flex-start; margin-top: 9px; }
+.kk-back { display: inline-block; margin-top: 12px; color: #315c4c; font-size: 13px; }
+.tournament-page :is(button, a):focus-visible { outline: 2px solid #6caf93; outline-offset: 3px; }
+.kk-results { text-align: center; }
+.kk-results p { margin: 9px 0; color: #45605a; }
+.kk-results button { width: 100%; margin-top: 7px; }
+.kk-close { border: 0; padding: 8px; background: transparent; color: #315b47; cursor: pointer; }
+@media (max-width: 780px) {
+  .kk-scoreboard { top: calc(62px + env(safe-area-inset-top)); width: min(320px, 100% - 24px); }
+  .tournament-page #bite-banner { top: calc(124px + env(safe-area-inset-top)); }
+}
+@media (max-height: 520px) and (min-width: 580px) {
+  .kk-scoreboard { top: 10px; }
+  .tournament-page #bite-banner { top: 72px; }
+}

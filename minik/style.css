@@ -1,0 +1,153 @@
+[hidden] { display: none !important; }
+
+#btn-action {
+  background-image: linear-gradient(#38bdf8, #2563eb);
+}
+
+#btn-action:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+#btn-action[data-mode="WAIT"],
+#btn-action[data-mode="REEL"] {
+  background-image: linear-gradient(#fbbf24, #f97316);
+}
+
+#btn-action[data-mode="BITE"] {
+  background-image: linear-gradient(#059669, #047857);
+  animation: pulse-bounce .45s ease-in-out infinite;
+}
+
+#btn-action:disabled { cursor: wait; }
+
+.game-dialog {
+  width: min(calc(100% - 2rem), 36rem);
+  max-height: 90vh;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 1.5rem;
+  background: transparent;
+  color: inherit;
+  box-shadow: 0 25px 50px -12px rgb(15 23 42 / .45);
+}
+
+#catch-modal { max-width: 24rem; }
+#bucket-modal { max-width: 32rem; }
+
+.game-dialog::backdrop {
+  background: rgb(15 23 42 / .55);
+  backdrop-filter: blur(4px);
+}
+
+@media (max-width: 540px) {
+  #bite-banner { top: 6.5rem; }
+  #btn-action { margin-bottom: env(safe-area-inset-bottom); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #btn-action[data-mode="BITE"], #bite-banner { animation: none; }
+}
+
+.pond-hud {
+  position: absolute;
+  inset: max(12px, env(safe-area-inset-top)) 13px auto;
+  z-index: 20;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.pond-trophies, .pond-tools { display: flex; align-items: flex-start; gap: clamp(4px, 1.3vw, 10px); }
+.pond-tools { pointer-events: auto; }
+.pond-token, .pond-tool {
+  border: 2px solid #fff4c5;
+  box-shadow: 0 4px #694725, 0 6px 11px #10342b5e, inset 0 2px #ffffff5c;
+  color: #fffae6;
+  text-shadow: 0 2px #162a247a;
+}
+.pond-token {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 63px;
+  min-height: 40px;
+  padding: 3px 7px;
+  border-radius: 20px;
+  background: linear-gradient(#9b582a, #6f371b);
+}
+.pond-token span:first-child { font-size: clamp(17px, 3vw, 27px); }
+.pond-token strong { font-size: clamp(14px, 3vw, 22px); font-weight: 900; }
+.pond-fish { background: linear-gradient(#288779, #14584f); box-shadow: 0 4px #103d36, 0 6px 11px #10342b5e, inset 0 2px #ffffff5c; }
+.pond-tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(38px, 6.5vw, 48px);
+  height: clamp(38px, 6.5vw, 48px);
+  border-radius: 15px;
+  background: linear-gradient(#385f57, #213e37);
+  font-size: clamp(17px, 3vw, 24px);
+  font-weight: 850;
+  cursor: pointer;
+}
+.pond-tool:hover { filter: brightness(1.1); }
+.pond-tool:active { translate: 0 2px; }
+.pond-tool small {
+  position: absolute;
+  right: -4px;
+  bottom: -5px;
+  min-width: 19px;
+  padding: 0 4px;
+  border: 1px solid #fff2bb;
+  border-radius: 30px;
+  background: #472810;
+  color: white;
+  font: 800 11px/17px system-ui;
+  text-shadow: none;
+}
+.pond-bucket { background: linear-gradient(#96652e, #743e23); }
+.pond-music[aria-pressed="false"] { opacity: .65; text-decoration: line-through; }
+.cast-guide, .catch-pop {
+  padding: 7px 13px;
+  border: 2px solid #ffe5a6;
+  border-radius: 20px;
+  background: #164b42e8;
+  color: #fff6d9;
+  font-weight: 850;
+  box-shadow: 0 3px #123831, 0 5px 14px #162a233d;
+}
+.catch-pop {
+  position: absolute;
+  top: 19%;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+.catch-pop > span { font-size: 27px; }
+.catch-pop small { display: block; color: #ffdb79; }
+.bucket-actions { display: flex; gap: 8px; margin-top: 13px; }
+.bucket-back, .bucket-release {
+  flex: 1;
+  padding: 10px 5px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 830;
+  cursor: pointer;
+}
+.bucket-back { background: #e5eeea; color: #20433b; }
+.bucket-release { background: #176c5e; color: #fff; }
+#bucket-canvas-wrap { border-color: #7fa39b; background: #25413e; }
+@media (max-width: 380px) {
+  .pond-hud { inset-inline: 7px; }
+  .pond-token { min-width: 53px; padding-inline: 4px; }
+}
