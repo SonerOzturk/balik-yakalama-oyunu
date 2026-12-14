@@ -1,5 +1,5 @@
 const prefix = 'minik-balikci-';
-const cacheName = prefix + 'v7';
+const cacheName = prefix + 'v9';
 const files = [
   './gizlilik.html',
   './ayarlar.js',
@@ -74,6 +74,7 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || !event.request.url.startsWith(self.registration.scope)) return;
-  const key = event.request.mode === 'navigate' ? './index.html' : event.request;
+  const url = new URL(event.request.url);
+  const key = event.request.mode === 'navigate' ? (url.pathname.endsWith('/') ? './index.html' : url.pathname) : event.request;
   event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(key)) || fetch(event.request)));
 });
