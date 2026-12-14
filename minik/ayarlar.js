@@ -13,7 +13,7 @@ function setupPreferences(tournament, audio) {
   };
   el('settings-close').onclick = () => modal.close();
   modal.onclick = e => { if (e.target === modal) modal.close(); };
-  modal.onclose = () => { parent.hidden = true; pending = null; };
+  modal.onclose = () => { store.classList.remove('checking'); parent.hidden = true; pending = null; };
   const full = el('fullscreen');
   full.hidden = !!native || !document.fullscreenEnabled || matchMedia('(display-mode: fullscreen)').matches;
   full.onclick = async () => {
@@ -28,11 +28,12 @@ function setupPreferences(tournament, audio) {
   });
   store.hidden = !native || tournament;
   function challenge(action) {
-    const a = Math.floor(Math.random()*8)+5, b = Math.floor(Math.random()*7)+4;
-    answer = a*b;
+    const a = Math.floor(Math.random()*8)+3, b = Math.floor(Math.random()*8)+2;
+    answer = a+b;
     pending = action;
-    el('problem').textContent = a+' × '+b+' = ?';
+    el('problem').textContent = a+' + '+b+' = ?';
     parent.hidden = false;
+    store.classList.add('checking');
     el('answer').value = '';
     el('answer').focus();
   }
@@ -42,11 +43,11 @@ function setupPreferences(tournament, audio) {
     e.preventDefault();
     if (!pending) return;
     if (Number(el('answer').value) !== answer) {
-      info.textContent = 'Yanıt yanlış. Bir yetişkinden yardım iste.';
-      challenge(pending);
+      modal.close();
       return;
     }
     parent.hidden = true;
+    store.classList.remove('checking');
     info.textContent = 'Mağazaya bağlanılıyor…';
     send(pending);
     pending = null;
@@ -62,7 +63,7 @@ function setupPreferences(tournament, audio) {
       buy.textContent = ready ? 'Reklamsız oyun · '+value : 'Reklamsız oyun';
     }
     if (type === 'owned') owned = value === 'yes';
-    if (owned) { parent.hidden = true; pending = null; }
+    if (owned) { store.classList.remove("checking"); parent.hidden = true; pending = null; }
     buy.hidden = restore.hidden = owned;
     buy.disabled = !ready;
     info.textContent = owned ? '✓ Reklamsız oyun etkin' :

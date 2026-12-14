@@ -193,3 +193,7 @@
   #bucket-canvas-wrap { height: 48dvh; margin-top: 0; }
   #bite-banner { top: 12px; padding: 7px 14px; }
 }
+#settings:has(.checking) > button, #store.checking > :not(form) { display: none; }
+#parent label { display: block; text-align: center; margin-bottom: 8px; }
+#problem { display: block; font-size: 24px; }
+#parent input { font-size: 20px; text-align: center; }

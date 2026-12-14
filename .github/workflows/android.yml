@@ -25,5 +25,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Android
-          path: mobile/android/build/outputs/apk/release/*.apk
+          path: mobile/android/build/outputs/apk/*/release/*.apk
           if-no-files-found: error

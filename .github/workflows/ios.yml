@@ -14,8 +14,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: command -v xcodegen || brew install xcodegen
       - run: bash mobile/ios/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: MinikBalikci-unsigned
-          path: mobile/ios/MinikBalikci-unsigned.ipa
+          path: mobile/ios/MinikBalikci-*-unsigned.ipa

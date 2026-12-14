@@ -20,7 +20,7 @@ public final class Game extends Activity {
         }
         if (android.os.Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         store = new Store(this, game);
-        game.addJavascriptInterface(store, "MinikStore");
+        if (BuildConfig.FLAVOR.equals("ads")) game.addJavascriptInterface(store, "MinikStore");
         setContentView(game);
         WebSettings settings = game.getSettings();
         settings.setJavaScriptEnabled(true);

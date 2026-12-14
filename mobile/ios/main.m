@@ -1,3 +1,6 @@
+#ifdef ADS
+#import "MinikBalikci-Swift.h"
+#endif
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 
@@ -11,10 +14,15 @@
     UIViewController *controller = [UIViewController new];
     self.window.rootViewController = controller;
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    #ifdef ADS
+    Store *store = [Store new];
+    [config.userContentController addScriptMessageHandler:store name:@"minik"];
+    #endif
     [config setURLSchemeHandler:self forURLScheme:@"minik"];
     WKWebView *game = [[WKWebView alloc] initWithFrame:controller.view.bounds configuration:config];
     game.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     game.scrollView.bounces = NO;
+    game.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [controller.view addSubview:game];
     [self.window makeKeyAndVisible];
     [game loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"minik://game/index.html"]]];

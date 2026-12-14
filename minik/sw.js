@@ -1,5 +1,5 @@
 const prefix = 'minik-balikci-';
-const cacheName = prefix + 'v5';
+const cacheName = prefix + 'v6';
 const files = [
   './ayarlar.js',
   './icon-180.png',
