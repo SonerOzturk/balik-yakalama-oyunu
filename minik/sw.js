@@ -1,5 +1,5 @@
 const prefix = 'minik-balikci-';
-const cacheName = prefix + 'v3';
+const cacheName = prefix + 'v4';
 const files = [
   './icon-180.png',
   './icon-192.png',
