@@ -197,3 +197,6 @@
 #parent label { display: block; text-align: center; margin-bottom: 8px; }
 #problem { display: block; font-size: 24px; }
 #parent input { font-size: 20px; text-align: center; }
+#privacy summary { cursor: pointer; padding: 10px; text-align: center; font-size: 14px; }
+#privacy iframe { width: 100%; height: min(48dvh, 340px); border-radius: 12px; }
+#settings:has(.checking) #privacy { display: none; }
