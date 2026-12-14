@@ -123,6 +123,9 @@ function createFishingAudio(musicButton) {
 
   return {
     cue, unlock, prepareCatch,
+    pauseForAd(paused) {
+      if (ctx) (paused ? ctx.suspend() : ctx.resume()).catch(() => {});
+    },
     celebrate(id) {
       prepareCatch(id);
       cue('catch-' + id, true);

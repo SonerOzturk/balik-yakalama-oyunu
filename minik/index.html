@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Minik Balıkçı</title>
   <meta name="theme-color" content="#033a70">
   <link rel="manifest" href="manifest.webmanifest">
@@ -69,8 +69,7 @@
       </div>
       <div class="pond-tools">
         <button id="btn-bucket" class="pond-tool pond-bucket" title="Kova" aria-label="Kova" aria-haspopup="dialog"><span aria-hidden="true">🪣</span><small id="bucket-count-badge">0</small></button>
-        <button id="btn-sound" class="pond-tool" title="Oyun sesi" aria-label="Oyun sesi" aria-pressed="true">🔊</button>
-        <button id="btn-music" class="pond-tool pond-music" title="Fon müziği" aria-label="Fon müziği" aria-pressed="true">♫</button>
+        <button id="btn-settings" class="pond-tool" aria-label="Ayarlar" aria-haspopup="dialog">⚙︎</button>
       </div>
     </div>
 
@@ -93,6 +92,23 @@
       <div><strong id="catch-name"></strong><small id="catch-detail"></small></div>
     </div>
 
+    <dialog id="settings" class="game-dialog" aria-label="Ayarlar">
+      <header><h2>⚙︎ Ayarlar</h2><button id="settings-close" aria-label="Kapat">✕</button></header>
+      <button id="btn-sound" aria-pressed="true">🔊 Oyun sesi</button>
+      <button id="btn-music" aria-pressed="true">♫ Müzik</button>
+      <button id="fullscreen" hidden>⛶ Tam ekran</button>
+      <section id="store" hidden>
+        <button id="buy" disabled>Reklamsız oyun satın al</button>
+        <button id="restore">Satın almayı geri yükle</button>
+        <p id="store-info" role="status"></p>
+        <form id="parent" hidden>
+          <label for="answer">Ebeveyn kontrolü · <span id="problem"></span></label>
+          <input id="answer" inputmode="numeric" autocomplete="off" maxlength="3" required>
+          <button>Devam et</button>
+        </form>
+      </section>
+    </dialog>
+
     <!-- Kova İçi 3B Yüzme Modalı -->
     <dialog id="bucket-modal" class="game-dialog" aria-label="Kova">
       <div class="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl border-4 border-amber-300 flex flex-col">
@@ -113,6 +129,7 @@
     </dialog>
   </div>
 
+  <script src="ayarlar.js"></script>
   <script src="oyun-sesi.js"></script>
   <script src="turnuva.js"></script>
   <script src="turnuva-sahne.js"></script>
@@ -509,6 +526,7 @@
     const bucketMessage = document.getElementById('bucket-message');
     let catchPopTimer;
     const gameAudio = !tournament ? window.createFishingAudio?.(btnMusic) : null;
+    const preferences = setupPreferences(Boolean(tournament), gameAudio);
     const bucketModal = document.getElementById('bucket-modal');
     const btnCloseBucket = document.getElementById('btn-close-bucket');
     const btnBucketDone = document.getElementById('btn-bucket-done');
@@ -720,6 +738,7 @@
       loadBlenderModels();
 
       window.addEventListener('resize', onWindowResize);
+      window.visualViewport?.addEventListener('resize', onWindowResize);
       renderer.domElement.addEventListener(tournament ? 'click' : 'pointerdown', onCanvasAction);
     }
 
@@ -2095,6 +2114,7 @@
       respawnFish(caughtFishObj);
       caughtFishObj = null;
       resetToIdle(true);
+      preferences.afterCatch(caughtCount);
     }
 
     function onCanvasAction(e) {
@@ -2181,14 +2201,15 @@
       bCamera.lookAt(0, -0.2, 0);
 
       bRenderer = new THREE.WebGLRenderer({ antialias: true });
-      bRenderer.outputEncoding = THREE.sRGBEncoding;
-      bRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+      bRenderer.outputEncoding = renderer.outputEncoding;
+      bRenderer.toneMapping = renderer.toneMapping;
+      bRenderer.toneMappingExposure = renderer.toneMappingExposure;
       bRenderer.setSize(w, h);
       bRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       bucketCanvasWrap.appendChild(bRenderer.domElement);
 
-      bScene.add(new THREE.HemisphereLight(0xf7fff9, 0x537d81, .88));
-      const dLight = new THREE.DirectionalLight(0xfff0cd, 1.16);
+      bScene.add(new THREE.HemisphereLight(0xffffff, 0xaad8ed, tournament ? .88 : .66));
+      const dLight = new THREE.DirectionalLight(0xfff7ed, tournament ? 1.16 : .76);
       dLight.position.set(4, 10, 4);
       bScene.add(dLight);
 
@@ -2246,7 +2267,7 @@
           color: 0x7bc7bd,
           specular: 0xffffff,
           transparent: true,
-          opacity: 0.24,
+          opacity: 0.085,
           shininess: 220,
           depthWrite: false
         })
@@ -2454,7 +2475,7 @@
     bucketModal.addEventListener('close', disposeBucketView);
 
     function updateSoundButton() {
-      btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+      btnSound.textContent = soundEnabled ? '🔊 Oyun sesi' : '🔇 Oyun sesi';
       btnSound.setAttribute('aria-pressed', String(soundEnabled));
       gameAudio?.setSound(soundEnabled);
     }
@@ -2472,7 +2493,7 @@
 
     window.addEventListener('keydown', (event) => {
       if (event.code !== 'Space' || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
-      if (bucketModal.open || event.target.closest('button')) return;
+      if (preferences.paused() || bucketModal.open || event.target.closest('button')) return;
       if (!gameReady || (gameState !== STATE.IDLE && gameState !== STATE.BITING &&
         (tournament || gameState !== STATE.WAITING))) return;
       event.preventDefault();
@@ -2504,7 +2525,7 @@
 
     function animate(now) {
       requestAnimationFrame(animate);
-      if (document.hidden || bucketModal.open || tournament?.isPaused()) {
+      if (document.hidden || preferences.paused() || bucketModal.open || tournament?.isPaused()) {
         lastTime = now;
         return;
       }

@@ -1,6 +1,7 @@
 const prefix = 'minik-balikci-';
-const cacheName = prefix + 'v4';
+const cacheName = prefix + 'v5';
 const files = [
+  './ayarlar.js',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',

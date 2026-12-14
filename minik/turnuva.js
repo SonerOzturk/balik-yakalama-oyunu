@@ -70,7 +70,7 @@ function createFishingTournament() {
   const choices = [...root.querySelectorAll('[data-match], [data-bait]')];
   const game = document.getElementById('game-container');
   const nav = get('.kk-nav');
-  nav.append(document.getElementById('btn-sound'));
+  nav.append(document.getElementById('btn-settings'));
   get('.kk-collection').append(document.getElementById('btn-bucket'));
   document.body.classList.add('tournament-page');
   document.title = 'Kıyı Kupası | Turnuva';
