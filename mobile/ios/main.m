@@ -1,8 +1,10 @@
-#ifdef ADS
-#import "MinikBalikci-Swift.h"
-#endif
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
+#ifdef ADS
+// Store.swift exports this Objective-C class under a stable name.
+@interface Store : NSObject <WKScriptMessageHandler>
+@end
+#endif
 
 @interface FishingApp : UIResponder <UIApplicationDelegate, WKURLSchemeHandler>
 @property (strong, nonatomic) UIWindow *window;
