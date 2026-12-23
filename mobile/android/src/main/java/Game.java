@@ -1,4 +1,4 @@
-package io.github.sonerozturk.minikbalikci;
+package com.minikbalikci.oyun;
 import android.app.Activity;
 import android.os.Bundle;
 import android.webkit.*;

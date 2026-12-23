@@ -2,19 +2,19 @@
 set -eu
 cd "$(dirname "$0")"
 for edition in Reklamsiz Reklamli; do
-  identifier=io.github.sonerozturk.minikbalikci
+  identifier=com.minikbalikci.game
   cp Info.plist Game.plist
   if [[ "$edition" == Reklamli ]]; then
+    identifier="$identifier.reklamli"
     /usr/libexec/PlistBuddy -c "Add :GADApplicationIdentifier string ca-app-pub-3940256099942544~1458002511" Game.plist
     packages='{"GoogleMobileAds":{"url":"https://github.com/googleads/swift-package-manager-google-mobile-ads.git","exactVersion":"12.12.0"}}'
     dependencies='[{"package":"GoogleMobileAds","product":"GoogleMobileAds"}]'
-    sources='[main.m, Store.swift]'
+    sources='[main.m, Store.swift, Assets.xcassets]'
     flags='ADS=1'
   else
-    identifier="$identifier.reklamsiz"
     packages='{}'
     dependencies='[]'
-    sources='[main.m]'
+    sources='[main.m, Assets.xcassets]'
     flags='CLEAN=1'
   fi
   cat >project.yml <<YAML
@@ -30,6 +30,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $identifier
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: Game.plist
         GENERATE_INFOPLIST_FILE: NO
         GCC_PREPROCESSOR_DEFINITIONS: $flags
@@ -42,8 +43,5 @@ YAML
   app="$edition/Payload/MinikBalikci.app"
   cp -R "$edition/Build/Products/Release-iphoneos/MinikBalikci.app" "$app"
   cp -R ../../minik "$app/game"
-  for pair in 120:60@2x 180:60@3x 152:76@2x; do
-    sips -Z "${pair%:*}" ../../minik/icon-512.png --out "$app/Icon-${pair#*:}.png"
-  done
   (cd "$edition" && zip -qr "../MinikBalikci-$edition-unsigned.ipa" Payload)
 done
