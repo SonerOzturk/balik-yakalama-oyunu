@@ -2,16 +2,16 @@
 set -eu
 cd "$(dirname "$0")"
 for edition in Reklamsiz Reklamli; do
-  identifier=io.github.sonerozturk.minikbalikci
+  identifier=com.minikbalikci.oyun
   cp Info.plist Game.plist
   if [[ "$edition" == Reklamli ]]; then
+    identifier="$identifier.reklamli"
     /usr/libexec/PlistBuddy -c "Add :GADApplicationIdentifier string ca-app-pub-3940256099942544~1458002511" Game.plist
     packages='{"GoogleMobileAds":{"url":"https://github.com/googleads/swift-package-manager-google-mobile-ads.git","exactVersion":"12.12.0"}}'
     dependencies='[{"package":"GoogleMobileAds","product":"GoogleMobileAds"}]'
     sources='[main.m, Store.swift, Assets.xcassets]'
     flags='ADS=1'
   else
-    identifier="$identifier.reklamsiz"
     packages='{}'
     dependencies='[]'
     sources='[main.m, Assets.xcassets]'
