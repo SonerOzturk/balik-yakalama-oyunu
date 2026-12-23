@@ -1,6 +1,6 @@
 # Minik Balıkçı mağaza bilgileri
 
-Mağazaya **reklamsız sürüm** yüklenir (`io.github.sonerozturk.minikbalikci.reklamsiz`). Reklam ve oyun içi satın alma yoktur.
+Mağazaya **reklamsız sürüm** yüklenir. Kimliği Google Play’de `com.minikbalikci.oyun`, App Store’da `io.github.sonerozturk.minikbalikci.reklamsiz`. Reklam ve oyun içi satın alma yoktur.
 
 ## Fiyat
 - Yayından sonraki ilk 7 gün ücretsiz, sonra **1,49 USD** (mağaza 1,50 USD seçeneği sunuyorsa o).
