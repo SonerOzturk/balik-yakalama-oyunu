@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 for edition in Reklamsiz Reklamli; do
-  identifier=com.minikbalikci.oyun
+  identifier=com.minikbalikci.game
   cp Info.plist Game.plist
   if [[ "$edition" == Reklamli ]]; then
     identifier="$identifier.reklamli"
