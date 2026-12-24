@@ -11,7 +11,7 @@ Mağazaya **reklamsız sürüm** yüklenir. Kimliği Google Play’de `com.minik
 ## Kimlik
 - **Ad (en fazla 30):** Minik Balıkçı. App Store'da doluysa: Minik Balıkçı: Balık Tutma
 - **Kategori:** Oyun, Çocuklar
-- **Gizlilik politikası:** https://sonerozturk.github.io/balik-yakalama-oyunu/minik/gizlilik.html
+- **Gizlilik politikası:** App Store: https://sonerozturk.github.io/balik-yakalama-oyunu/minik/gizlilik-ios.html · Google Play: https://sonerozturk.github.io/balik-yakalama-oyunu/minik/gizlilik.html
 - **Veri beyanı:** Veri toplanmıyor
 
 ## Metinler
